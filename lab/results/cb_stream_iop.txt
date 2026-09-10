@@ -1,0 +1,19 @@
+# Test A: general user callback (sceCdCallback) during streaming (ECS_STREAMING)
+# real Sony cdvdman via UDNL, PCSX2 v2.5.336, 2026-05-29T22:53Z
+# RESULT: streaming bank-fills DO fire the general callback, reason=1 (Read), one per fill.
+#         => neutrino's unconditional user_cb for ECS_STREAMING reads is CORRECT.
+#         (v2.02+ append one reason 8/Break from sceCdStStop teardown.)
+
+[v1.40] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=15 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+[v1.46] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=15 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+[v1.50] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=12 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1
+[v1.60] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=12 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1
+[v1.65] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=13 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1
+[v2.02] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.05] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.10] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.11] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.13] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.14] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.20] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8
+[v2.21] init=1 start=1 stop=1 reads=4 cb_after_fill=8 total_cb=14 [cb fires] reasons: 1 1 1 1 1 1 1 1 1 1 1 1 1 8

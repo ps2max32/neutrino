@@ -44,16 +44,17 @@ DISABLE_PATCHED_FUNCTIONS();
 //--------------------------------------------------------------
 // Test selection — set to 0 to skip a section
 //--------------------------------------------------------------
-#define RUN_MEMMAP     1  // IOP heap layout scan (before sceCdInit)
-#define RUN_MODULES    1  // module list + IOP free memory
+#define RUN_MEMMAP     0  // IOP heap layout scan (before sceCdInit)
+#define RUN_MODULES    0  // module list + IOP free memory
 #define RUN_CALLBACK   0  // sceCdRead callback timing
+#define RUN_CB_FUNCS   0  // which sceCd* commands fire the user callback (per IOPRP)
 #define RUN_REENTER    0  // sceCdRead re-entry from callback
 #define RUN_SYNC       0  // sceCdSync(0) vs poll, no-sync byte test
 #define RUN_FIO        0  // cdrom0: fioRead, callback interaction
 #define RUN_CONCURRENT 0  // second sceCdRead while busy
 #define RUN_SPEED      0  // read throughput: sceCdRead / fioRead / sceCdStRead
 #define RUN_STREAM     0  // parameterized sceCdSt* sweep (mirrors IOP_RUN_STREAM)
-#define RUN_IOP_MODULE 0  // load and run CDVD.IRX
+#define RUN_IOP_MODULE 1  // load and run CDVD.IRX (IOP-side CB_FUNCS = ECS_EXTERNAL)
 
 //--------------------------------------------------------------
 // Classification helpers — compare measured values against the reference table
@@ -170,7 +171,7 @@ static u32          g_fp_lsn;        // target LSN, readable from callback
 // and prints every block (used/free) to IOP TTY.  Run before sceCdInit to
 // capture the post-IOPRP heap layout before game-side init allocates more.
 //--------------------------------------------------------------
-static void section_memmap(const char *label)
+static void __attribute__((unused)) section_memmap(const char *label)
 {
     int arg_len = strlen(label) + 1;
     int rv = SifLoadModule("cdrom0:\\MEMMAP.IRX;1", arg_len, label);
@@ -460,6 +461,127 @@ static void __attribute__((unused)) section_concurrent(const sceCdlFILE *fp)
 }
 
 //--------------------------------------------------------------
+// Section: Which commands fire the user callback, and with what reason?
+//
+// neutrino's cdvdman_emu fires the completion callback (cdvdman_cb_event) for
+// Read, GetToc, Seek, Standby, Stop, Pause and Break (for game-issued ECS_EXTERNAL
+// calls). This probe records, per IOPRP firmware, whether the *real* Sony cdvdman
+// (loaded from each IOPRP.IMG via UDNL) calls the user callback for each command
+// and with which reason code.
+//
+// MEASURED on PCSX2 — IDENTICAL across every firmware v1.40 ... v3.10:
+//
+//   command   user callback?   reason code
+//   -------   --------------   -----------
+//   Read      yes              1   (SCECdFuncRead)
+//   GetToc    NO               -   (no callback at all, DVD media)
+//   Seek      yes              5
+//   Standby   yes              6
+//   Stop      yes              7
+//   Pause     yes              8
+//   Break     yes              1   (fires the aborted Read's callback, not a Break code)
+//
+// This is the EE-side (libcdvd) callback, delivered through cdvdfsv. It does NOT
+// match the raw IOP-side cdvdman reason codes — compare with IOP_CB_FUNCS_TEST in
+// iop/cdvd/main.c (the ECS_EXTERNAL path), which reports Read=1, GetToc=3/7,
+// Seek=4, Standby=5, Stop=6, Pause=7, Break=8 (== the ps2sdk enum).
+//
+// So the EE path differs from the IOP path in three ways, all introduced by
+// cdvdfsv's EE callback delivery (NOT by cdvdman):
+//   1. Seek/Standby/Stop/Pause are delivered +1 (5/6/7/8 instead of 4/5/6/7).
+//   2. GetToc fires NO EE callback (the IOP side does fire one).
+//   3. Break surfaces the aborted Read (reason 1), not a Break code.
+//
+// Implication: cdvdman_emu's IOP-side reasons are already correct (they match the
+// IOP test). Matching what a GAME sees on the EE side is a cdvdfsv concern.
+//
+// expect_reason below holds the REAL EE-delivered value; CBF_NONE = "no callback".
+// Each command is issued in isolation: clear flag, call, wait up to ~250ms for the
+// callback, then sceCdSync to drain. The drive is left spinning for the next probe.
+//--------------------------------------------------------------
+#define CBF_NONE (-1)  // command expected to fire no user callback
+
+static volatile int g_cbf_called;
+static volatile int g_cbf_reason;
+
+static void cb_func(int reason)
+{
+    g_cbf_called = 1;
+    g_cbf_reason = reason;
+}
+
+// Wait up to ~250ms for the callback, then drain the command.
+static void cbf_wait(void)
+{
+    ps2_clock_t end = ps2_clock() + PS2_CLOCKS_PER_MSEC * 250;
+    while (!g_cbf_called && ps2_clock() < end) {}
+    cdvd_sync();
+}
+
+static void cbf_report(const char *op, int call_ret, int expect_reason)
+{
+    const char *tag;
+    if (expect_reason == CBF_NONE)
+        tag = g_cbf_called ? "[FAIL unexpected-cb]" : "[OK no-cb]";
+    else if (!g_cbf_called)
+        tag = "[FAIL no-cb]";
+    else if (g_cbf_reason == expect_reason)
+        tag = "[OK]";
+    else
+        tag = "[FAIL reason]";
+    _print("  %s ret=%d cb=%d reason=%d expect=%d %s\n",
+           op, call_ret, g_cbf_called, g_cbf_reason, expect_reason, tag);
+}
+
+#define CBF_PROBE(opname, expect, callexpr)   \
+    do {                                      \
+        g_cbf_called = 0;                     \
+        g_cbf_reason = -1;                    \
+        int _r = (callexpr);                  \
+        cbf_wait();                           \
+        cbf_report(opname, _r, expect);       \
+    } while (0)
+
+static void __attribute__((unused)) section_cb_funcs(const sceCdlFILE *fp)
+{
+    sceCdRMode mode = { .trycount=0, .spindlctrl=SCECdSpinNom,
+                        .datapattern=SCECdSecS2048, .pad=0 };
+
+    _print("[CB_FUNCS_TEST]\n");
+    sceCdCallback(cb_func);
+
+    // Make sure the drive is spinning before the probes.
+    sceCdStandby();
+    cdvd_sync();
+
+    // expect_reason = real-hardware reason (see table above), CBF_NONE = no callback
+    CBF_PROBE("Read",    1,        sceCdRead(fp->lsn, 1, g_buf2, &mode));
+    CBF_PROBE("GetToc",  CBF_NONE, sceCdGetToc(g_buf));
+    CBF_PROBE("Seek",    5,        sceCdSeek(fp->lsn));
+    CBF_PROBE("Standby", 6,        sceCdStandby());
+    CBF_PROBE("Pause",   8,        sceCdPause());
+    CBF_PROBE("Stop",    7,        sceCdStop());
+
+    // Break: abort an in-flight bulk read. Hardware fires the aborted Read's
+    // callback (reason 1), not a distinct Break code.
+    sceCdStandby();
+    cdvd_sync();
+    g_cbf_called = 0;
+    g_cbf_reason = -1;
+    sceCdRead(fp->lsn, BUF_SECTORS, g_buf, &mode);
+    int br = sceCdBreak();
+    cbf_wait();
+    cbf_report("Break", br, 1);
+
+    sceCdCallback(NULL);
+
+    // Leave the drive ready for the next section / IOPRP version.
+    sceCdStandby();
+    cdvd_sync();
+    _print("[/CB_FUNCS_TEST]\n");
+}
+
+//--------------------------------------------------------------
 // Section: Parameterized streaming — sweeps bufmax x bankmax x sectors-per-read
 // Mirrors IOP_RUN_STREAM in iop/main.c.
 //--------------------------------------------------------------
@@ -721,6 +843,9 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
 
 #if RUN_CALLBACK
     section_callback(&fp);
+#endif
+#if RUN_CB_FUNCS
+    section_cb_funcs(&fp);
 #endif
 #if RUN_REENTER
     section_reenter(&fp);

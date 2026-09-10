@@ -1,0 +1,27 @@
+# Concurrency: normal sceCdRead issued WHILE streaming — real Sony cdvdman (UDNL), PCSX2 v2.5.336
+# Measured v1.40 (behaviour is structural drive arbitration → same on all firmware):
+#
+#   concurrent_read: first_ret=0 data_diff=1 [read WRONG/none]   <- REJECTED, never serviced
+#   stream:          got=16/16  data_diff=0 [stream OK]          <- stream uncorrupted
+#   cb_count=114 reasons: all 1 (Read)                           <- only stream fills callback;
+#                                                                   the rejected read fires NONE
+#
+# => Real cdvdman makes normal reads and streaming MUTUALLY EXCLUSIVE: a sceCdRead during
+#    an active stream returns 0 and is never serviced; it does not queue and fires no callback.
+#    Pushing it makes the drive jam ("Read Time Out 10000msec"). Games must StStop/StPause first.
+
+# ---------------------------------------------------------------------------
+# AUTHORITATIVE: Sony SDK v3.0.2 documentation states these libcdvd functions
+# CANNOT be used to access the disk during streaming:
+#   sceCdChangeThreadPriority, sceCdGetToc, sceCdInit, sceCdMmode, sceCdPause,
+#   sceCdRead, sceCdReadChain, sceCdReadIOPm, sceCdSearchFile, sceCdSeek,
+#   sceCdStandby, sceCdStop, sceCdSync, sceCdDiskReady, sceCdGetError,
+#   sceCdGetReadPos
+#
+# => Streaming is exclusive BY SPEC. Well-behaved games (incl. Giants Kabuto)
+#    issue NO concurrent disk access during streaming. Therefore:
+#    (1) concurrency is RULED OUT as a cause of streamed-SFX corruption, and
+#    (2) neutrino need not perfectly replicate the reject/jam behaviour — it is
+#        documented-invalid usage that real games never perform.
+#    (Note: the test's own iop_cdvd_sync() calls sceCdSync during streaming —
+#     itself on the forbidden list — which is why real cdvdman jams/times out.)

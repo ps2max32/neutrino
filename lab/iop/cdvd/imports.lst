@@ -13,6 +13,12 @@ I_sceCdStInit
 I_sceCdStStart
 I_sceCdStRead
 I_sceCdStStop
+I_sceCdGetToc
+I_sceCdSeek
+I_sceCdStandby
+I_sceCdPause
+I_sceCdBreak
+I_sceCdGetReadPos
 cdvdman_IMPORTS_end
 
 stdio_IMPORTS_start
