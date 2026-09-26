@@ -2,7 +2,7 @@
 # dev9's exports: its export table (ld.lld --irx-export) and what
 # other modules import from it. The entries left out only return.
 L dev9
-V 0109
+V 010a
 F 0000
 E 000 _start
 E 002 _exit
@@ -18,3 +18,4 @@ E 012 dev9RegisterPreDmaCb
 E 013 dev9RegisterPostDmaCb
 E 014 dev9ControlPIO3
 E 015 dev9LED2Ctl
+E 016 dev9PowerOff
