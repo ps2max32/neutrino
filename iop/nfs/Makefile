@@ -16,7 +16,7 @@ ifeq ($(NFS_STATS),1)
   IOP_CFLAGS += -DUSMB2_STATS
 endif
 
-IOP_OBJS_COMMON = nfs_conn.o ps2smap.o unfs4.o ps2iop-compat.o ip.o tcp.o imports.o
+IOP_OBJS_COMMON = nfs_conn.o ps2smap.o unfs4.o ps2iop-compat.o ip.o tcp.o
 
 ifeq ($(NFS_IOMAN),1)
   IOP_CFLAGS += -DFEATURE_NFS_IOMAN
@@ -25,7 +25,8 @@ ifeq ($(NFS_IOMAN),1)
   IOP_BIN = nfs_ioman.irx
 else ifeq ($(NFS_FHI),1)
   IOP_CFLAGS += -DFEATURE_NFS_FHI
-  IOP_OBJS = nfs_fhi.o exports.o $(IOP_OBJS_COMMON)
+  IOP_OBJS = nfs_fhi.o $(IOP_OBJS_COMMON)
+  IOP_EXPORTS = src/exports.ilb
   IOP_OBJS_DIR = obj.nfs_fhi/
   IOP_BIN = nfs_fhi.irx
 endif

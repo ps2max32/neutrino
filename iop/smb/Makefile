@@ -14,7 +14,7 @@ ifeq ($(SMB_STATS),1)
 endif
 
 IOP_OBJS_COMMON = smb_conn.o ps2smap.o usmb2.o ntlm.o md4c.o md5.o hmac-md5.o \
-	ps2iop-compat.o ip.o tcp.o imports.o
+	ps2iop-compat.o ip.o tcp.o
 
 ifeq ($(SMB_IOMAN),1)
   IOP_CFLAGS += -DFEATURE_SMB_IOMAN
@@ -23,7 +23,8 @@ ifeq ($(SMB_IOMAN),1)
   IOP_BIN = smb_ioman.irx
 else ifeq ($(SMB_FHI),1)
   IOP_CFLAGS += -DFEATURE_SMB_FHI
-  IOP_OBJS = smb_fhi.o exports.o $(IOP_OBJS_COMMON)
+  IOP_OBJS = smb_fhi.o $(IOP_OBJS_COMMON)
+  IOP_EXPORTS = src/exports.ilb
   IOP_OBJS_DIR = obj.smb_fhi/
   IOP_BIN = smb_fhi.irx
 endif

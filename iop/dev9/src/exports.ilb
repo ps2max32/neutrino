@@ -1,0 +1,20 @@
+#IOP-ILB#
+# dev9's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L dev9
+V 0109
+F 0000
+E 000 _start
+E 002 _exit
+E 004 dev9RegisterIntrCb
+E 005 dev9DmaTransfer
+E 006 dev9Shutdown
+E 007 dev9IntrEnable
+E 008 dev9IntrDisable
+E 009 dev9GetEEPROM
+E 010 dev9LEDCtl
+E 011 dev9RegisterShutdownCb
+E 012 dev9RegisterPreDmaCb
+E 013 dev9RegisterPostDmaCb
+E 014 dev9ControlPIO3
+E 015 dev9LED2Ctl

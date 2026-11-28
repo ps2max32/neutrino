@@ -14,7 +14,15 @@ IOP_MODULES = atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemo
               imgdrv mc_emu ministack patch_freemem patch_membo patch_rc_uya smap udpbd usbd_null
 IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
 
-iop: $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce
+IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce
+
+iop: $(IOP_TARGETS)
+
+# ps2sdk's import libraries (ILB files from its IOP headers, maxsdk's mkilb.py),
+# once for all the modules: iop.mk's rule, through any module
+$(IOP_TARGETS): iop-ilb
+iop-ilb:
+	$(IOP_MAKE) -C iop/smap $(OUT)/ilb/ps2sdk.rsp
 
 $(IOP_MODULES:%=iop-%): iop-%:
 	$(IOP_MAKE) -C iop/$*
@@ -45,7 +53,7 @@ ee:
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all iop ee clean copy copy_extra $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce
+.PHONY: all iop ee clean copy copy_extra $(IOP_TARGETS) iop-ilb
 
 copy:
 	rm -rf ee/loader/modules

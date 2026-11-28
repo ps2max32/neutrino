@@ -1,0 +1,10 @@
+#IOP-ILB#
+# smap's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L smap
+V 0100
+F 0000
+E 004 SMAPGetMACAddress
+E 005 smap_transmit
+E 006 smap_register_rx_callback
+E 007 smap_fifo_read

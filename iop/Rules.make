@@ -1,12 +1,21 @@
 # Building an IOP module with LLVM: clang for mipsel-none-irx and ld.lld --irx,
 # set up by maxsdk's iop.mk. Each module's Makefile sets
 #
-#   IOP_OBJS     its objects, as ps2sdk's; imports.o stands for src/imports.lst,
-#                exports.o for src/exports.tab (irxtab.py)
+#   IOP_OBJS     its objects
+#   IOP_EXPORTS  its exports, an ILB file (src/exports.ilb), if it has any:
+#                ld.lld writes an export table per library in it (_exp_<name>)
+#   IOP_IMPORTS_FIRST  ps2sdk's libraries to take a name from before any other
+#                that has it too (iomanX: AddDrv, open, ... and not ioman's)
 #   IOP_BIN      the .irx, if not called as the directory
 #   IOP_CFLAGS   anything more
 #
 #   make [DEBUG=1] [OUT=<dir>]    <dir>/irx/<module>.irx
+#
+# Imports: a module calls the functions of other modules as their headers
+# declare them, and ld.lld makes the import tables from ILB files: the first one
+# that lists a name provides it. In this order: IOP_IMPORTS_FIRST, the exports
+# of neutrino's modules (iop/*/src/exports.ilb), then ps2sdk's IOP headers
+# (made by maxsdk's mkilb.py into <OUT>/ilb).
 #
 # PS2MAX is the ps2max tree: its LLVM and maxsdk, and ps2sdk's IOP headers.
 
@@ -20,6 +29,7 @@ IOP_BIN     ?= $(notdir $(CURDIR)).irx
 
 # maxsdk's IOP_CFLAGS replace what is there
 MODULE_CFLAGS := $(IOP_CFLAGS)
+IOP_ILB_DIR   := $(OUT)/ilb
 include $(MAXSDK)/iop/iop.mk
 
 # neutrino's headers first: some have the same name as ps2sdk's
@@ -32,11 +42,11 @@ IOP_IRX       = $(OUT)/irx/$(IOP_BIN)
 IOP_OBJS_DIR := $(OUT)/obj/$(IOP_BIN:.irx=)$(if $(filter 1,$(DEBUG)),.debug)/
 DIR_GUARD     = @mkdir -p $(@D)
 
-IOP_TABLES  = $(if $(filter exports.o,$(IOP_OBJS)),exports_tab.o exports_c.o)
-# the export table first, at the start of .text
-IOP_LINK   := $(addprefix $(IOP_OBJS_DIR),$(IOP_TABLES) $(filter-out imports.o exports.o,$(IOP_OBJS)))
-IOP_ILB     = $(if $(filter imports.o,$(IOP_OBJS)),$(IOP_OBJS_DIR)imports.ilb)
-BUILD_DEPS  = Makefile $(NEUTRINO_IOP)/Rules.make $(MAXSDK)/iop/iop.mk
+IOP_LINK      := $(addprefix $(IOP_OBJS_DIR),$(IOP_OBJS))
+NEUTRINO_ILBS := $(sort $(wildcard $(NEUTRINO_IOP)/*/src/exports.ilb))
+IOP_ILBS       = $(IOP_IMPORTS_FIRST:%=$(IOP_ILB_DIR)/%.ilb) @$(IOP_ILB_RSP) $(NEUTRINO_ILBS)
+IOP_LINK_FLAGS = -Wl,--gc-sections $(IOP_LDFLAGS) $(if $(IOP_EXPORTS),-Wl$(iop_comma)--irx-export=$(abspath $(IOP_EXPORTS))) $(IOP_ILBS)
+BUILD_DEPS     = Makefile $(NEUTRINO_IOP)/Rules.make $(MAXSDK)/iop/iop.mk
 
 all: $(IOP_IRX)
 
@@ -46,29 +56,11 @@ $(IOP_OBJS_DIR)%.o: $(IOP_SRC_DIR)%.c
 	$(DIR_GUARD)
 	$(IOP_C_COMPILE) -c $< -o $@
 
-# the headers too: they say the libraries' versions and entries
-$(IOP_OBJS_DIR)imports.ilb: $(IOP_SRC_DIR)imports.lst $(NEUTRINO_IOP)/irxtab.py \
-                            $(wildcard $(IOP_SRC_DIR)*.h include/*.h $(NEUTRINO_IOP)/*/include/*.h) $(BUILD_DEPS)
-	$(DIR_GUARD)
-	python3 $(NEUTRINO_IOP)/irxtab.py import $@ $(IOP_CC) $(IOP_CFLAGS)
-
-$(IOP_OBJS_DIR)exports_tab.S: $(IOP_SRC_DIR)exports.tab $(NEUTRINO_IOP)/irxtab.py $(BUILD_DEPS)
-	$(DIR_GUARD)
-	python3 $(NEUTRINO_IOP)/irxtab.py export $@ $(@D)/exports_c.c $(IOP_CC) $(IOP_CFLAGS)
-
-$(IOP_OBJS_DIR)exports_c.c: $(IOP_OBJS_DIR)exports_tab.S
-
-$(IOP_OBJS_DIR)exports_tab.o: $(IOP_OBJS_DIR)exports_tab.S
-	$(IOP_CC) -c $< -o $@
-
-$(IOP_OBJS_DIR)exports_c.o: $(IOP_OBJS_DIR)exports_c.c
-	$(IOP_C_COMPILE) -c $< -o $@
-
 # $(IOP_OBJS_DIR)module.irx keeps the symbols, for looking up addresses
-$(IOP_IRX): $(IOP_LINK) $(IOP_ILB)
+$(IOP_IRX): $(IOP_LINK) $(IOP_EXPORTS) $(NEUTRINO_ILBS) $(IOP_ILB_RSP)
 	@mkdir -p $(@D)
-	$(IOP_CC) -o $(IOP_OBJS_DIR)module.irx $^ -Wl,--gc-sections $(IOP_LDFLAGS)
-	$(IOP_CC) -s -o $@ $^ -Wl,--gc-sections $(IOP_LDFLAGS)
+	$(IOP_CC) -o $(IOP_OBJS_DIR)module.irx $(IOP_LINK) $(IOP_LINK_FLAGS)
+	$(IOP_CC) -s -o $@ $(IOP_LINK) $(IOP_LINK_FLAGS)
 
 clean:
 	rm -rf $(IOP_OBJS_DIR) $(IOP_IRX)

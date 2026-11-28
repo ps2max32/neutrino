@@ -1,0 +1,9 @@
+#IOP-ILB#
+# nfs's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L fhi
+V 0101
+F 0000
+E 004 fhi_size
+E 005 fhi_read
+E 006 fhi_write

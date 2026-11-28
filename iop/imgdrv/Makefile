@@ -1,3 +1,3 @@
-IOP_OBJS = imgdrv.o imports.o
+IOP_OBJS = imgdrv.o
 
 include ../Rules.make

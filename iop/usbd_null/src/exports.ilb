@@ -1,0 +1,20 @@
+#IOP-ILB#
+# usbd_null's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L usbd
+V 0101
+F 0000
+E 000 _start
+E 004 _ret0
+E 005 _ret0
+E 006 _ret0
+E 007 _ret0
+E 008 _ret0
+E 009 _ret0
+E 010 _ret0
+E 011 _ret0
+E 012 _ret0
+E 013 _ret0
+E 014 _ret0
+E 015 _ret0
+E 016 _ret0

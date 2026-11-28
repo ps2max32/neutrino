@@ -1,0 +1,127 @@
+#IOP-ILB#
+# cdvdman_emu's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L cdvdman
+V 0101
+F 0000
+E 000 _start
+E 002 _shutdown
+E 004 sceCdInit
+E 005 sceCdStandby
+E 006 sceCdRead
+E 007 sceCdSeek
+E 008 sceCdGetError
+E 009 sceCdGetToc
+E 010 sceCdSearchFile
+E 011 sceCdSync
+E 012 sceCdGetDiskType
+E 013 sceCdDiskReady
+E 014 sceCdTrayReq
+E 015 sceCdStop
+E 016 sceCdPosToInt
+E 017 sceCdIntToPos
+E 018 _dummy
+E 019 _dummy
+E 020 _dummy
+E 021 _dummy
+E 022 sceCdRI
+E 023 _dummy
+E 024 sceCdReadClock
+E 025 _dummy
+E 026 _dummy
+E 027 _dummy
+E 028 sceCdStatus
+E 029 sceCdApplySCmd
+E 030 _dummy
+E 031 _dummy
+E 032 _dummy
+E 033 _dummy
+E 034 _dummy
+E 035 _dummy
+E 036 _dummy
+E 037 sceCdCallback
+E 038 sceCdPause
+E 039 sceCdBreak
+E 040 sceCdReadCdda
+E 041 _dummy
+E 042 _dummy
+E 043 _dummy
+E 044 sceCdGetReadPos
+E 045 _dummy
+E 046 _dummy
+E 047 sceGetFsvRbuf2
+E 048 _dummy
+E 049 _dummy
+E 050 sceCdSC
+E 051 sceCdReadClock
+E 052 _dummy
+E 053 _dummy
+E 054 _dummy
+E 055 _dummy
+E 056 sceCdStInit
+E 057 sceCdStRead
+E 058 sceCdStSeek
+E 059 sceCdStStart
+E 060 sceCdStStat
+E 061 sceCdStStop
+E 062 _dummy
+E 063 _dummy
+E 064 sceCdRM
+E 065 _dummy
+E 066 _dummy
+E 067 sceCdStPause
+E 068 sceCdStResume
+E 069 _dummy
+E 070 _dummy
+E 071 _dummy
+E 072 _dummy
+E 073 _dummy
+E 074 sceCdPowerOff
+E 075 sceCdMmode
+E 076 _dummy
+E 077 sceCdStSeek
+E 078 _dummy
+E 079 sceCdReadDiskID
+E 080 sceCdReadGUID
+E 081 _dummy
+E 082 sceCdReadModelID
+E 083 sceCdReadDvdDualInfo
+E 084 sceCdLayerSearchFile
+E 085 _dummy
+E 086 _dummy
+E 087 _dummy
+E 088 _dummy
+E 089 _dummy
+E 090 _dummy
+E 091 _dummy
+E 092 _dummy
+E 093 _dummy
+E 094 _dummy
+E 095 _dummy
+E 096 _dummy
+E 097 _dummy
+E 098 _dummy
+E 099 _dummy
+E 100 _dummy
+E 101 _dummy
+E 102 _dummy
+E 103 _dummy
+E 104 _dummy
+E 105 _dummy
+E 106 _dummy
+E 107 _dummy
+E 108 _dummy
+E 109 _dummy
+E 110 _dummy
+E 111 _dummy
+E 112 _dummy
+E 113 _dummy
+E 114 _dummy
+#IOP-ILB#
+# cdvdman_emu's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L cdvdstm
+V 0101
+F 0000
+# none of it is emulated: the last entry, named, makes the table its length
+E 004 _cdvdstm_none

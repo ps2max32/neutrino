@@ -155,3 +155,9 @@ int _start(int argc, char **argv)
 
     return MODULE_RESIDENT_END;
 }
+
+// in the export tables (src/exports.ilb)
+int _ret0(void)
+{
+    return 0;
+}
