@@ -110,12 +110,19 @@ uint8_t *nfs_open(const char *path)
         return unfs4_open(nfs, path, O_RDONLY);
 }
 
+/* The most one READ asks for: what unfs4 can take at once */
+#ifdef UNFS4_FEATURE_DIRECT_READ
+#define READ_MAX 65536
+#else
+#define READ_MAX 2048
+#endif
+
 int nfs_pread(uint8_t *fh, void *buf, int count, uint64_t offset)
 {
         int done, n, rc;
 
         for (done = 0; done < count; done += rc) {
-                n = count - done > 2048 ? 2048 : count - done;
+                n = count - done > READ_MAX ? READ_MAX : count - done;
                 rc = unfs4_pread(nfs, fh, (uint8_t *)buf + done, n, offset + done);
                 if (rc <= 0 || rc > n) {
                         return done ? done : -1;

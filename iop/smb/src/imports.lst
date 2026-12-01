@@ -7,6 +7,10 @@ smap_IMPORTS_end
 mstack_IMPORTS_start
 I_arp_resolve
 I_ip_set_tcp_handler
+#ifdef USMB2_STATS
+I_udp_packet_init
+I_udp_packet_send_ll
+#endif
 mstack_IMPORTS_end
 
 thbase_IMPORTS_start

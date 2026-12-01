@@ -114,12 +114,19 @@ uint8_t *smb_open(const char *path)
         return usmb2_open(smb, name, O_RDONLY);
 }
 
+/* The most one READ asks for: what usmb2 can take at once */
+#ifdef USMB2_FEATURE_DIRECT_READ
+#define READ_MAX 65536
+#else
+#define READ_MAX 2048
+#endif
+
 int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset)
 {
         int done, n, rc;
 
         for (done = 0; done < count; done += rc) {
-                n = count - done > 2048 ? 2048 : count - done;
+                n = count - done > READ_MAX ? READ_MAX : count - done;
                 rc = usmb2_pread(smb, fid, (uint8_t *)buf + done, n, offset + done);
                 if (rc <= 0 || rc > n) {
                         return done ? done : -1;
