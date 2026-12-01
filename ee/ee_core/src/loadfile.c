@@ -365,6 +365,10 @@ int _SifExecModuleBuffer(const void *ptr, u32 size, u32 arg_len, const char *arg
     int res;
     unsigned int qid;
 
+    // No module data (the loader could not read the file)
+    if (size == 0)
+        return -E_IOP_NO_MEMORY;
+
     /* Round the size up to the nearest 16 bytes. */
     size = (size + 15) & -16;
 
@@ -386,11 +390,14 @@ int _SifExecModuleBuffer(const void *ptr, u32 size, u32 arg_len, const char *arg
     ptemp = SifAllocIopHeap((freemem - size) / 2);
 
     // Allocate module buffer
-    if (!(iop_addr = SifAllocIopHeap(size)))
-        return -E_IOP_NO_MEMORY;
+    iop_addr = SifAllocIopHeap(size);
 
-    // Free temp buffer
-    SifFreeIopHeap(ptemp);
+    // Free temp buffer, also when the module buffer could not be allocated
+    if (ptemp != NULL)
+        SifFreeIopHeap(ptemp);
+
+    if (iop_addr == NULL)
+        return -E_IOP_NO_MEMORY;
 
     dmat.src  = (void *)ptr;
     dmat.dest = iop_addr;
