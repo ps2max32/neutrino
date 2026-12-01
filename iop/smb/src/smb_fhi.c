@@ -38,7 +38,7 @@ static int st_init;
 static void st_read(uint32_t entry, uint32_t bytes)
 {
         uint32_t exit = usmb2_now();
-        char line[200];
+        char line[256];
         int len;
 
         if (rs.last_exit) {
@@ -62,11 +62,12 @@ static void st_read(uint32_t entry, uint32_t bytes)
                 return;
         }
         len = sprintf(line, "n %u avg %u B: read %u max %u | gap %u | pre %u first %u stream %u wake %u post %u | "
-                      "segs/read %u.%u ooo %u cb/seg %u copy %u ack %u\n",
+                      "segs/read %u.%u direct %u.%u ooo %u cb/seg %u copy %u ack %u\n",
                       (unsigned)rs.n, (unsigned)(rs.bytes / rs.n), (unsigned)US(rs.total), (unsigned)(rs.max * 125 / 4608),
                       (unsigned)US(rs.gap), (unsigned)US(rs.pre), (unsigned)US(rs.first), (unsigned)US(rs.stream),
                       (unsigned)US(rs.wake), (unsigned)US(rs.post),
-                      (unsigned)(usmb2_stats.segs / rs.n), (unsigned)(usmb2_stats.segs * 10 / rs.n % 10), (unsigned)usmb2_stats.ooo,
+                      (unsigned)(usmb2_stats.segs / rs.n), (unsigned)(usmb2_stats.segs * 10 / rs.n % 10),
+                      (unsigned)(usmb2_stats.direct / rs.n), (unsigned)(usmb2_stats.direct * 10 / rs.n % 10), (unsigned)usmb2_stats.ooo,
                       (unsigned)(usmb2_stats.segs ? usmb2_stats.cb / usmb2_stats.segs * 125 / 4608 : 0),
                       (unsigned)(usmb2_stats.segs ? usmb2_stats.copy / usmb2_stats.segs * 125 / 4608 : 0),
                       (unsigned)(usmb2_stats.segs ? usmb2_stats.ack / usmb2_stats.segs * 125 / 4608 : 0));
@@ -81,7 +82,7 @@ static void st_read(uint32_t entry, uint32_t bytes)
         }
         memset(&rs, 0, sizeof(rs));
         rs.last_exit = usmb2_now();
-        usmb2_stats.segs = usmb2_stats.ooo = usmb2_stats.cb = usmb2_stats.copy = usmb2_stats.ack = 0;
+        usmb2_stats.segs = usmb2_stats.direct = usmb2_stats.ooo = usmb2_stats.cb = usmb2_stats.copy = usmb2_stats.ack = 0;
 }
 #endif
 

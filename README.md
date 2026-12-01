@@ -28,7 +28,7 @@ MMCE               | FAT + 70k  |![x](https://progress-bar.xyz/1700?scale=2200&s
 iLink / IEEE1394   | FAT        |![x](https://progress-bar.xyz/6?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/10)  | Block Device | `ilink`
 UDPBD              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `udpbd`
 UDPFS              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | File System  | `udpfs`
-SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/4?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
+SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
 NFS (read-only)    | ALL        | not measured on a PS2                                                            | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
 ATA (internal HDD) | FAT        |![x](https://progress-bar.xyz/30?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `ata`
 
@@ -189,6 +189,11 @@ file server, over the network adapter. It uses
 [usmb2](https://github.com/sahlberg/usmb2), a minimal SMB2 client with its
 own tiny TCP/IP stack. Only DVD images are supported: the driver is
 read-only, so it cannot hold HDD or memory card images.
+
+On a fat PS2 over 100 Mbit, a 16 kbyte read takes 3.1 ms (5.3 MB/s while
+reading), most of it DMA'd straight into the game's buffer, with any
+server. That is more than the DVD drive needs at full speed; the most the
+backend can read was not measured.
 
 The network, server and login are module arguments in
 `config/bsd-smb.toml`, the same for `smb_ioman.irx` and `smb_fhi.irx`, and
