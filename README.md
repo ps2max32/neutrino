@@ -28,7 +28,7 @@ MMCE               | FAT + 70k  |![x](https://progress-bar.xyz/1700?scale=2200&s
 iLink / IEEE1394   | FAT        |![x](https://progress-bar.xyz/6?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/10)  | Block Device | `ilink`
 UDPBD              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `udpbd`
 UDPFS              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | File System  | `udpfs`
-SMB (read-only)    | ALL        | not measured on a PS2                                                            | ![x](https://progress-bar.xyz/100) | File System  | `smb`
+SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/4?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
 NFS (read-only)    | ALL        | not measured on a PS2                                                            | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
 ATA (internal HDD) | FAT        |![x](https://progress-bar.xyz/30?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `ata`
 
@@ -36,7 +36,7 @@ Clarifying information:
 
 - **PS2 model**: The older FAT PS2 models and the first slim PS2 model (70k) have the original PS1 MIPS R3000 CPU. Later slim PS2 models have a new CPU with 'DECKARD' emulating the MIPS R3000. This is why there is a speed difference between those two groups of PS2 models.
 
-- **Speed**: USB, MX4SIO and MMCE have been tested with neutrino v1.5.0. The other speeds are based on older tests and should serve as an indication. For proper emulation of the ps2 DVD drive a speed of at least 2.2MB/s is needed. The slower the speed, the more likely video's will stutter. Due to game-bugs, some games will not even run if the device is too slow.
+- **Speed**: USB, MX4SIO and MMCE have been tested with neutrino v1.5.0. The other speeds are based on older tests and should serve as an indication. For proper emulation of the ps2 DVD drive a speed of at least 2.2MB/s is needed. The slower the speed, the more likely video's will stutter. Due to game-bugs, some games will not even run if the device is too slow. For SMB the speed is that of a 16 kbyte read as neutrino issues them, on a FAT PS2 over 100 Mbit: enough for the DVD drive at full speed, the most it can read was not measured.
 
 - **Device comp.**: how many devices will work with neutrino. For instance most USB sticks work, but some (mostly USB3.0 sticks) don't work. With mx4sio, many SD cards are not compatible, etc... Don't hold these values for fact, they are based on my personal observations and should give you an indication on what devices would fit your need.
 

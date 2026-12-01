@@ -6,7 +6,12 @@ SMB_FHI   ?= 0
 
 IOP_CFLAGS  += -mno-check-zero-division -I../smap/include -I../ministack/include \
 	-I$(USMB2_DIR) -I$(USMB2_DIR)/z80 -DRS232_TPS=100 \
-	-DUSMB2_FEATURE_TINY_TCP -DUSMB2_FEATURE_REASSEMBLY -DUSMB2_FEATURE_NTLM
+	-DUSMB2_FEATURE_TINY_TCP -DUSMB2_FEATURE_NTLM -DUSMB2_FEATURE_DIRECT_READ
+
+# SMB_STATS=1: timings of the reads in smb_fhi.irx, broadcast to UDP port 18194
+ifeq ($(SMB_STATS),1)
+  IOP_CFLAGS += -DUSMB2_STATS
+endif
 
 IOP_OBJS_COMMON = smb_conn.o ps2smap.o usmb2.o ntlm.o md4c.o md5.o hmac-md5.o \
 	ps2iop-compat.o ip.o tcp.o imports.o
