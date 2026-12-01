@@ -1,0 +1,11 @@
+#IOP-ILB#
+# ministack's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L mstack
+V 0100
+F 0000
+E 004 udp_bind
+E 005 udp_packet_init
+E 006 udp_packet_send_ll
+E 007 arp_resolve
+E 008 ip_set_tcp_handler

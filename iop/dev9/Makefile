@@ -10,7 +10,8 @@ DEV9_HIDDEN ?= 0
 # Enable this to disable shutting down the DEV9, needed by neutrino
 DEV9_NO_SHUTDOWN ?= 0
 
-IOP_OBJS = ps2dev9.o exports.o imports.o
+IOP_OBJS = ps2dev9.o
+IOP_EXPORTS = src/exports.ilb
 
 ifeq ($(DEV9_SKIP_SMAP_INIT),1)
 IOP_CFLAGS += -DDEV9_SKIP_SMAP_INIT=1

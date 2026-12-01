@@ -1,3 +1,3 @@
-IOP_OBJS = main.o ioplib.o imports.o
+IOP_OBJS = main.o ioplib.o
 
 include ../Rules.make

@@ -362,3 +362,9 @@ int sceCdChangeThreadPriority(int priority)
 
     return -403;
 }
+
+// in the export table (src/exports.ilb)
+int _dummy(void)
+{
+    return 0;
+}

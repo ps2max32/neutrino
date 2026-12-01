@@ -1,0 +1,9 @@
+#IOP-ILB#
+# cdvdfsv's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L cdvdfsv
+V 0101
+F 0000
+E 000 _start
+E 004 _dummy
+E 005 sceCdChangeThreadPriority

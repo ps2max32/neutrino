@@ -1,0 +1,8 @@
+#IOP-ILB#
+# cdvdman_esr1's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L esr_sl
+V 0101
+F 0000
+E 000 _start
+E 004 in_out_func

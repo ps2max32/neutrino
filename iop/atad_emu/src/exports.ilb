@@ -1,0 +1,23 @@
+#IOP-ILB#
+# atad_emu's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L atad
+V 0103
+F 0000
+E 000 _start
+E 002 _exit
+E 004 ata_get_devinfo
+E 005 ata_reset_devices
+E 006 ata_io_start
+E 007 ata_io_finish
+E 008 ata_get_error
+E 009 ata_device_sector_io
+E 010 ata_device_sce_sec_set_password
+E 011 ata_device_sce_sec_unlock
+E 012 ata_device_sce_sec_erase
+E 013 ata_device_idle
+E 014 ata_device_sce_identify_drive
+E 015 ata_device_smart_get_status
+E 016 ata_device_smart_save_attr
+E 017 ata_device_flush_cache
+E 018 ata_device_idle_immediate

@@ -1,3 +1,4 @@
-IOP_OBJS = scecdvdv.o imports.o exports.o
+IOP_OBJS = scecdvdv.o
+IOP_EXPORTS = src/exports.ilb
 
 include ../Rules.make

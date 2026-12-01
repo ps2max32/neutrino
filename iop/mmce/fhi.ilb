@@ -1,0 +1,10 @@
+#IOP-ILB#
+# mmcefhi's exports (ld.lld --irx-export): the FHI, as mmceman's exports.tab
+# declares it with FHI. The entries left out only return.
+L fhi
+V 0101
+F 0000
+E 002 _ret0
+E 004 fhi_size
+E 005 fhi_read
+E 006 fhi_write

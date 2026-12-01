@@ -1,0 +1,20 @@
+#IOP-ILB#
+# usbd_null's exports: its export table (ld.lld --irx-export) and what
+# other modules import from it. The entries left out only return.
+L usbd
+V 0101
+F 0000
+E 000 _start
+E 004 sceUsbdRegisterLdd
+E 005 sceUsbdUnregisterLdd
+E 006 sceUsbdScanStaticDescriptor
+E 007 sceUsbdSetPrivateData
+E 008 sceUsbdGetPrivateData
+E 009 sceUsbdOpenPipe
+E 010 sceUsbdClosePipe
+E 011 sceUsbdTransferPipe
+E 012 sceUsbdOpenPipeAligned
+E 013 sceUsbdGetDeviceLocation
+E 014 sceUsbdRegisterAutoloader
+E 015 sceUsbdUnregisterAutoloader
+E 016 sceUsbdChangeThreadPriority

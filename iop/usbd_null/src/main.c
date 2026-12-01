@@ -98,3 +98,11 @@ int _start(int argc, char **argv)
 
     return MODULE_RESIDENT_END;
 }
+
+#ifndef DEBUG
+// in the export table (src/exports.ilb): what a USB driver would do
+int _ret0(void)
+{
+    return 0;
+}
+#endif

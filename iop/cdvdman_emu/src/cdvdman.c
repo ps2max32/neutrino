@@ -337,3 +337,14 @@ int _shutdown(void)
 {
     return 0;
 }
+
+// in the export table (src/exports.ilb): functions that are not emulated
+int _dummy(void)
+{
+    return 1;
+}
+
+// cdvdstm's last export (src/exports.ilb): streaming is not emulated
+void _cdvdstm_none(void)
+{
+}
