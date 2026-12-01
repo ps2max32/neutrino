@@ -696,6 +696,11 @@ int main(int argc, char *argv[])
     /*
      * Load all needed files before rebooting the IOP
      */
+    // The game ID is read from the disc after the reboot: read the per-game
+    // configs and their modules now, for any game
+    if (strcmp(sys.sELFFile, "auto") == 0 && sys.bQuickBoot == 0)
+        config_preload_compat(toml_compat.toptab);
+
     mod_ee_core.sFileName = sys.eecore_elf;
     if (module_load(&mod_ee_core) < 0) {
         printf("ERROR: failed to load ee_core\n");
@@ -838,6 +843,22 @@ int main(int argc, char *argv[])
                     printf("         -elf='%s'\n", sys.sELFFile);
                 }
                 return -1;
+            }
+
+            // Its modules: preloaded, or (QuickBoot) still readable
+            config_preload_fill(&drv.mod);
+            for (i = 0; i < drv.mod.count; i++) {
+                struct SModule *pm = &drv.mod.mod[i];
+                if (!(pm->env & MOD_ENV_EE) || pm->pData != NULL)
+                    continue;
+                if (sys.bQuickBoot == 0 || module_load(pm) < 0) {
+                    printf("ERROR: module %s of the per-game config for %s is not loaded\n", pm->sFileName, sGameID);
+                    if (sys.bQuickBoot == 0) {
+                        printf("       To enable full per-game config support, re-run with:\n");
+                        printf("         -elf='%s'\n", sys.sELFFile);
+                    }
+                    return -1;
+                }
             }
         }
         // Now free the entire compat.toml table, we no longer need it

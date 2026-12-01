@@ -408,8 +408,121 @@ toml_result_t load_config_file_toml(const char *type, const char *subtype)
     return res;
 }
 
+/*---------------------------------------------------------------------------
+ * Configs read before the IOP reboot
+ *---------------------------------------------------------------------------*/
+
+#define CONFIG_CACHE_MAX 16
+
+static struct {
+    char         *name;
+    toml_result_t res;
+} g_cache[CONFIG_CACHE_MAX];
+static int             g_cache_count;
+static struct SModList g_preload; // the modules of the cached configs, with their data
+
+static toml_datum_t *config_cache_get(const char *name)
+{
+    int i;
+
+    for (i = 0; i < g_cache_count; i++) {
+        if (strcmp(g_cache[i].name, name) == 0)
+            return &g_cache[i].res.toptab;
+    }
+    return NULL;
+}
+
+static void config_preload(const char *name);
+
+static void config_preload_depends(toml_datum_t t)
+{
+    toml_datum_t arr = toml_get(t, "depends");
+    int i;
+
+    if (arr.type != TOML_ARRAY)
+        return;
+    for (i = 0; i < arr.u.arr.size; i++) {
+        if (arr.u.arr.elem[i].type == TOML_STRING)
+            config_preload(arr.u.arr.elem[i].u.s);
+    }
+}
+
+static void config_preload(const char *name)
+{
+    toml_result_t res;
+    toml_datum_t arr;
+    int i;
+
+    if (config_cache_get(name) != NULL)
+        return;
+    if (g_cache_count >= CONFIG_CACHE_MAX) {
+        printf("WARNING: too many per-game configs, %s not preloaded\n", name);
+        return;
+    }
+
+    res = load_config_file_toml(name, NULL);
+    if (!res.ok)
+        return; // the error is printed; a game that needs it fails later
+    g_cache[g_cache_count].name = strdup(name);
+    g_cache[g_cache_count].res  = res;
+    g_cache_count++;
+
+    config_preload_depends(res.toptab);
+
+    // Its modules, read now: after the IOP reboot they can't be
+    arr = toml_get(res.toptab, "module");
+    if (arr.type != TOML_ARRAY)
+        return;
+    for (i = 0; i < arr.u.arr.size; i++) {
+        toml_datum_t file = toml_get(arr.u.arr.elem[i], "file");
+        struct SModule *m;
+
+        if (file.type != TOML_STRING || modlist_get_by_name(&g_preload, file.u.s) != NULL)
+            continue;
+        if (modlist_add(&g_preload, arr.u.arr.elem[i]) < 0)
+            return;
+        m = &g_preload.mod[g_preload.count - 1];
+        if (module_load(m) < 0)
+            g_preload.count--; // the error is printed; a game that needs it fails later
+    }
+}
+
+void config_preload_compat(toml_datum_t compat)
+{
+    int i;
+
+    if (compat.type != TOML_TABLE)
+        return;
+    for (i = 0; i < compat.u.tab.size; i++) {
+        if (compat.u.tab.value[i].type == TOML_TABLE)
+            config_preload_depends(compat.u.tab.value[i]);
+    }
+}
+
+void config_preload_fill(struct SModList *ml)
+{
+    int i;
+
+    for (i = 0; i < ml->count; i++) {
+        struct SModule *m = &ml->mod[i];
+        struct SModule *p;
+
+        if (m->pData != NULL)
+            continue;
+        p = modlist_get_by_name(&g_preload, m->sFileName);
+        if (p != NULL) {
+            m->pData = p->pData;
+            m->iSize = p->iSize;
+        }
+    }
+}
+
 int load_config_file(const char *type, const char *subtype)
 {
+    toml_datum_t *cached = (subtype == NULL) ? config_cache_get(type) : NULL;
+    if (cached != NULL)
+        return load_config(*cached);
+
     toml_result_t res = load_config_file_toml(type, subtype);
     if (res.ok) {
         int rv = load_config(res.toptab);

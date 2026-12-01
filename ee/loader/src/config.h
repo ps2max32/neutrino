@@ -87,4 +87,11 @@ int load_config(toml_datum_t t);
 toml_result_t load_config_file_toml(const char *type, const char *subtype);
 int           load_config_file(const char *type, const char *subtype);
 
+// Per-game configs found after the IOP reboot (game ID read from the disc):
+// read every config that compat.toml depends on, and their modules, while
+// files can still be read. load_config_file then takes them from memory.
+void config_preload_compat(toml_datum_t compat);
+// Give modules without data the data of a preloaded module of that name
+void config_preload_fill(struct SModList *ml);
+
 #endif
