@@ -14,8 +14,8 @@
 #include "ps2iop-compat.h"
 #include "smb_conn.h"
 
+/* The IP packets are built in, and received to, ps2smap's outgoing frame */
 #define BUF_SIZE 1500
-static uint8_t tcp_buf[BUF_SIZE] __attribute__((aligned(4)));
 static tcp_context_t tcp;
 
 static uint32_t ip, mask = 0xffffff00, gw, srv;
@@ -39,18 +39,38 @@ static uint32_t parse_ip(const char *s)
         return (v << 8) | part;
 }
 
+/* The arguments: an address, or a string of size - 1 characters at most */
+static const struct {
+        char name[7];
+        uint8_t size;
+        void *dst;
+} args[] = {
+        { "ip=",    0, &ip },
+        { "mask=",  0, &mask },
+        { "gw=",    0, &gw },
+        { "srv=",   0, &srv },
+        { "user=",  sizeof(user), user },
+        { "pass=",  sizeof(pass), pass },
+        { "share=", sizeof(share), share },
+};
+
 void smb_args(int argc, char *argv[])
 {
-        int i;
+        int i, j, n;
 
         for (i = 1; i < argc; i++) {
-                if (!strncmp(argv[i], "ip=", 3)) ip = parse_ip(&argv[i][3]);
-                else if (!strncmp(argv[i], "mask=", 5)) mask = parse_ip(&argv[i][5]);
-                else if (!strncmp(argv[i], "gw=", 3)) gw = parse_ip(&argv[i][3]);
-                else if (!strncmp(argv[i], "srv=", 4)) srv = parse_ip(&argv[i][4]);
-                else if (!strncmp(argv[i], "user=", 5)) strncpy(user, &argv[i][5], sizeof(user) - 1);
-                else if (!strncmp(argv[i], "pass=", 5)) strncpy(pass, &argv[i][5], sizeof(pass) - 1);
-                else if (!strncmp(argv[i], "share=", 6)) strncpy(share, &argv[i][6], sizeof(share) - 1);
+                for (j = 0; j < (int)(sizeof(args) / sizeof(args[0])); j++) {
+                        n = strlen(args[j].name);
+                        if (strncmp(argv[i], args[j].name, n)) {
+                                continue;
+                        }
+                        if (args[j].size) {
+                                strncpy(args[j].dst, &argv[i][n], args[j].size - 1);
+                        } else {
+                                *(uint32_t *)args[j].dst = parse_ip(&argv[i][n]);
+                        }
+                        break;
+                }
         }
 }
 
@@ -60,7 +80,9 @@ int smb_connect(void)
         char unc[96];
         int rc;
 
-        tcp.ip.pkt = tcp_buf;
+        sprintf(unc, "\\\\%d.%d.%d.%d\\%s", (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff, share);
+
+        tcp.ip.pkt = ps2smap_pkt_buffer();
         tcp.ip.pkt_size = BUF_SIZE;
         tcp.ip.saddr = htonl(ip);
         tcp.ip.daddr = htonl(srv);
@@ -75,7 +97,7 @@ int smb_connect(void)
         }
 
         if (tcp_connect(&tcp) < 0) {
-                printf("smb: no connection to %d.%d.%d.%d\n", (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff);
+                printf("smb: no connection to %s\n", unc);
                 return -1;
         }
         usmb2_tcp = &tcp;
@@ -84,7 +106,6 @@ int smb_connect(void)
                 printf("smb: login as %s failed\n", user);
                 return -1;
         }
-        sprintf(unc, "\\\\%d.%d.%d.%d\\%s", (int)(srv >> 24), (int)(srv >> 16) & 0xff, (int)(srv >> 8) & 0xff, (int)srv & 0xff, share);
         rc = usmb2_treeconnect(smb, unc);
         if (rc) {
                 printf("smb: tree connect to %s failed\n", unc);
