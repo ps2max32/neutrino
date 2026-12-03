@@ -45,7 +45,7 @@ iop-mmce:
 	$(IOP_MAKE) -C iop/mmce
 	$(IOP_MAKE) -C iop/mmce MMCE_FHI=1
 
-# The EE side, with LLVM on ee/mini: ee_core.elf, neutrino.elf
+# The EE side, with LLVM on ee/mini: ee_core.elf, neutrino.elf (packed by ee/packer)
 ee:
 	$(MAKE) -C ee/ee_core all OUT=$(OUT) EESIO_DEBUG=$(EESIO_DEBUG)
 	$(MAKE) -C ee/loader  all OUT=$(OUT) DEBUG=0

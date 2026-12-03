@@ -1,6 +1,7 @@
 # neutrino.elf, the loader, with LLVM, picolibc and ../mini (no SDK):
 #
-#   make [DEBUG=1] [OUT=<dir>]    <dir>/neutrino.elf, <dir>/version.txt
+#   make [DEBUG=1] [OUT=<dir>]    <dir>/neutrino.elf (packed by ../packer), <dir>/neutrino_unpacked.elf,
+#                                 <dir>/version.txt
 
 PS2MAX ?= $(abspath $(CURDIR)/../../../..)
 OUT    ?= $(PS2MAX)/build/apps/neutrino
@@ -16,14 +17,16 @@ MINI_OBJS = crt0.o syscalls.o kernel.o sifrpc.o iopheap.o sbv.o fio.o fileXio.o 
 
 EE_OBJS_DIR = $(OUT)/obj/loader$(if $(filter 1,$(DEBUG)),.debug)
 EE_OBJS     = $(MINI_OBJS:%=$(EE_OBJS_DIR)/mini/%) $(OBJS:%=$(EE_OBJS_DIR)/%)
-EE_BIN      = $(OUT)/neutrino.elf
+EE_BIN        = $(OUT)/neutrino_unpacked.elf
+EE_BIN_PACKED = $(OUT)/neutrino.elf
+STUB          = $(OUT)/obj/packer/stub.elf
 
 EE_CC     = $(PS2MAX_LLVM_BIN)/clang
 EE_CFLAGS = --target=mips64el -mcpu=r5900 -mabi=n32 -fno-pic -mno-abicalls -G0 -std=gnu17 -Wno-c23-extensions \
             -fno-strict-aliasing -Os -Wall -Werror -ffunction-sections -fdata-sections -MMD -MP -D_EE \
             -I../mini/include -isystem $(PICOLIBC)/include -DGIT_TAG=\"$(GIT_TAG)\" $(if $(filter 1,$(DEBUG)),-DDEBUG)
 
-all: $(EE_BIN) $(OUT)/version.txt
+all: $(EE_BIN_PACKED) $(OUT)/version.txt
 
 $(EE_OBJS): Makefile
 
@@ -44,6 +47,12 @@ $(EE_BIN): $(EE_OBJS) ../mini/ld/program.ld
 	$(PS2MAX_LLVM_BIN)/ld.lld -m elf32ltsmipn32 -T../mini/ld/program.ld -z max-page-size=128 --gc-sections \
 	  -Map $(EE_OBJS_DIR)/neutrino.map -o $(EE_OBJS_DIR)/neutrino.elf $(EE_OBJS) $(PICOLIBC)/lib/libc.a $(RT_BUILTINS)
 	$(PS2MAX_LLVM_BIN)/llvm-objcopy --strip-all $(EE_OBJS_DIR)/neutrino.elf $@
+
+$(EE_BIN_PACKED): $(EE_BIN) $(STUB) ../packer/pack.py
+	python3 ../packer/pack.py $(STUB) $< $@
+
+$(STUB): FORCE
+	$(MAKE) -C ../packer OUT=$(OUT)
 
 $(OUT)/version.txt: FORCE
 	@mkdir -p $(@D)
@@ -255,5 +264,5 @@ sim:
 # -gameargs "host:neutrino.elf $(ARGS)"
 
 clean:
-	rm -rf $(EE_OBJS_DIR) $(EE_BIN) $(OUT)/version.txt
+	rm -rf $(EE_OBJS_DIR) $(EE_BIN) $(EE_BIN_PACKED) $(OUT)/version.txt
 	rm -rf modules
