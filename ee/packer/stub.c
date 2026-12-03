@@ -19,7 +19,13 @@ static void flush_cache(int op)
 {
     register int a0 __asm__("$4") = op;
     register int v1 __asm__("$3") = 100; // FlushCache
-    __asm__ volatile("syscall" : "+r"(v1) : "r"(a0) : "memory");
+    // The BIOS returns its result in v0 and may change the other
+    // caller-saved registers
+    __asm__ volatile("syscall"
+                     : "+r"(v1), "+r"(a0)
+                     :
+                     : "$1", "$2", "$5", "$6", "$7", "$8", "$9", "$10", "$11", "$12", "$13", "$14", "$15",
+                       "$24", "$25", "$31", "memory");
 }
 
 static void halt(void)
