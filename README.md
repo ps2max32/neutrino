@@ -308,6 +308,8 @@ make release                  # releases/neutrino_<version>.7z: neutrino.elf, co
 
 `PS2MAX=<dir>` names another ps2max tree, `PS2MAX_IRX=<dir>` another directory of ps2sdk's IOP modules, `OUT=<dir>` another build directory. `make copy` puts `neutrino.elf`, `version.txt` and `modules/` in `ee/loader`, next to `config/`, and `make run PS2_IP=<address>` starts it there on a PS2 with ps2link.
 
+`neutrino.elf` is packed: `ee/packer` compresses the loader with LZMA, and a small stub unpacks it when it starts (`neutrino_unpacked.elf` is the loader itself).
+
 The CI (`.github/workflows/ps2.yml`) builds with the LLVM and maxsdk commits that `ps2max.deps` names, and keeps the release package of every push as an artifact.
 
 ## Third-Party Loaders
