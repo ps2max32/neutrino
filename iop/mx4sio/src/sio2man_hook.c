@@ -1,3 +1,16 @@
+/*
+ * sio2man hook: all transfers of the other SIO2 drivers (pad, memory card,
+ * multitap, remote) go through our semaphores, so the MX4SIO driver can take
+ * the SIO2 for itself between them (sio2man_hook_sio2_lock).
+ *
+ * From ps2sdk's mx4sio_bd before commit b55d76425, which works with any
+ * sio2man from 1.2 on: the ROM's (rom0:XSIO2MAN 1.x, rom1:SIO2MAN 2.x) and
+ * the ones games load. Unlike that version, every library called "sio2man"
+ * is hooked, one of each major version: ps2sdk's sio2man registers itself
+ * twice (2.x and, for older modules, 1.x), and a driver on the table that
+ * was not hooked would use the SIO2 behind our back. A sio2man loaded later
+ * is hooked when it registers, and unhooked again when that is refused.
+ */
 #include <stdio.h>
 #include <string.h>
 #include <thsemap.h>
@@ -11,34 +24,28 @@
 
 #define PORT_NR 3
 
-static int lock_sema      = -1;
-static int lock_sema2     = -1;
-static u16 hooked_version = 0;
-
+static int lock_sema  = -1;
+static int lock_sema2 = -1;
 
 // sio2man function typedefs
 typedef void (*psio2_transfer_init)(void);
 typedef int (*psio2_transfer)(sio2_transfer_data_t *td);
 typedef void (*psio2_transfer_reset)(void);
 
-// Original sio2man function pointers
-psio2_transfer_init _23_psio2_pad_transfer_init;
-psio2_transfer_init _24_psio2_mc_transfer_init;
-psio2_transfer_init _46_psio2_pad_transfer_init;
-psio2_transfer_init _47_psio2_mc_transfer_init;
-psio2_transfer_init _48_psio2_mtap_transfer_init;
-psio2_transfer_init _49_psio2_rm_transfer_init;
-psio2_transfer_init _50_psio2_unk_transfer_init;
-psio2_transfer _25_psio2_transfer;
-psio2_transfer _51_psio2_transfer;
-psio2_transfer_reset _26_psio2_transfer_reset;
-psio2_transfer_reset _52_psio2_transfer_reset;
+/*
+ * The exports hooked, by major version (index 0: 1.x, 1: 2.x):
+ *   both: 23 pad_transfer_init, 24 mc_transfer_init, 25 transfer, 26 transfer_reset,
+ *         46 pad_transfer_init, 47 mc_transfer_init, 48 mtap_transfer_init
+ *   1.x (rom0:XSIO2MAN):  49 transfer, 50 transfer_reset
+ *   2.x (rom1:SIO2MAN):   49 rm_transfer_init, 50 unk_transfer_init, 51 transfer, 52 transfer_reset
+ */
+#define MAX_EXPORT 53
+static iop_library_t *hooked_lib[2];
+static void *orig[2][MAX_EXPORT];
 
 // Generic sio2man init function
 static void _sio2_transfer_init(psio2_transfer_init init_func)
 {
-    //M_DEBUG("%s\n", __FUNCTION__);
-
     WaitSema(lock_sema);
     init_func();
 }
@@ -47,8 +54,6 @@ static void _sio2_transfer_init(psio2_transfer_init init_func)
 static int _sio2_transfer(psio2_transfer transfer_func, sio2_transfer_data_t *td)
 {
     int rv, i;
-
-    //M_DEBUG("%s\n", __FUNCTION__);
 
     // Do not allow transfers to/from our used port
     for (i = 0; i < 16; i++) {
@@ -71,112 +76,108 @@ static int _sio2_transfer(psio2_transfer transfer_func, sio2_transfer_data_t *td
 // Generic sio2man transfer_reset function
 static void _sio2_transfer_reset(psio2_transfer_reset reset_func)
 {
-    //M_DEBUG("%s\n", __FUNCTION__);
-
     reset_func();
     SignalSema(lock_sema);
 }
 
-// Hooked sio2man functions
-static void _23_sio2_pad_transfer_init() { _sio2_transfer_init(_23_psio2_pad_transfer_init); }
-static void _24_sio2_mc_transfer_init() { _sio2_transfer_init(_24_psio2_mc_transfer_init); }
-static void _46_sio2_pad_transfer_init() { _sio2_transfer_init(_46_psio2_pad_transfer_init); }
-static void _47_sio2_mc_transfer_init() { _sio2_transfer_init(_47_psio2_mc_transfer_init); }
-static void _48_sio2_mtap_transfer_init() { _sio2_transfer_init(_48_psio2_mtap_transfer_init); }
-static void _49_sio2_rm_transfer_init() { _sio2_transfer_init(_49_psio2_rm_transfer_init); }
-static void _50_sio2_unk_transfer_init() { _sio2_transfer_init(_50_psio2_unk_transfer_init); }
-static void _26_sio2_transfer_reset() { _sio2_transfer_reset(_26_psio2_transfer_reset); }
-static void _52_sio2_transfer_reset() { _sio2_transfer_reset(_52_psio2_transfer_reset); }
-static int  _25_sio2_transfer(sio2_transfer_data_t *td) { return _sio2_transfer(_25_psio2_transfer, td); }
-static int  _51_sio2_transfer(sio2_transfer_data_t *td) { return _sio2_transfer(_51_psio2_transfer, td); }
+// Hooked sio2man functions, one of each for both major versions
+#define INIT(v, n)  static void init_##v##_##n(void) { _sio2_transfer_init((psio2_transfer_init)orig[v][n]); }
+#define XFER(v, n)  static int xfer_##v##_##n(sio2_transfer_data_t *td) { return _sio2_transfer((psio2_transfer)orig[v][n], td); }
+#define RESET(v, n) static void reset_##v##_##n(void) { _sio2_transfer_reset((psio2_transfer_reset)orig[v][n]); }
+INIT(0, 23) INIT(0, 24) INIT(0, 46) INIT(0, 47) INIT(0, 48) XFER(0, 25) XFER(0, 49) RESET(0, 26) RESET(0, 50)
+INIT(1, 23) INIT(1, 24) INIT(1, 46) INIT(1, 47) INIT(1, 48) INIT(1, 49) INIT(1, 50)
+XFER(1, 25) XFER(1, 51) RESET(1, 26) RESET(1, 52)
 
-static void _sio2man_unhook(iop_library_t *lib)
+struct hook_entry
 {
-    if (hooked_version == 0) {
-        M_DEBUG("Warning: trying to unhook sio2man while not hooked\n");
+    unsigned int nr;
+    void *func;
+};
+
+static const struct hook_entry hooks_v1[] = {
+    {23, init_0_23}, {24, init_0_24}, {25, xfer_0_25}, {26, reset_0_26}, {46, init_0_46},
+    {47, init_0_47}, {48, init_0_48}, {49, xfer_0_49}, {50, reset_0_50}, {0, NULL}};
+static const struct hook_entry hooks_v2[] = {
+    {23, init_1_23}, {24, init_1_24}, {25, xfer_1_25}, {26, reset_1_26}, {46, init_1_46}, {47, init_1_47},
+    {48, init_1_48}, {49, init_1_49}, {50, init_1_50}, {51, xfer_1_51}, {52, reset_1_52}, {0, NULL}};
+
+static int is_sio2man(const iop_library_t *lib)
+{
+    static const char name[8] = "sio2man";
+    return memcmp(lib->name, name, 8) == 0;
+}
+
+static void _sio2man_unhook(int v)
+{
+    const struct hook_entry *h;
+    iop_library_t *lib = hooked_lib[v];
+
+    if (lib == NULL)
         return;
-    }
 
-    ioplib_hookExportEntry(lib, 23, _23_psio2_pad_transfer_init);
-    ioplib_hookExportEntry(lib, 24, _24_psio2_mc_transfer_init);
-    ioplib_hookExportEntry(lib, 25, _25_psio2_transfer);
-    ioplib_hookExportEntry(lib, 26, _26_psio2_transfer_reset);
-    ioplib_hookExportEntry(lib, 46, _46_psio2_pad_transfer_init);
-    ioplib_hookExportEntry(lib, 47, _47_psio2_mc_transfer_init);
-    ioplib_hookExportEntry(lib, 48, _48_psio2_mtap_transfer_init);
-
-    if ((hooked_version >= IRX_VER(1, 2)) && (hooked_version < IRX_VER(2, 0))) {
-        // Only for the newer rom0:XSIO2MAN
-        // Assume all v1.x libraries to use this interface (reset at 50)
-        ioplib_hookExportEntry(lib, 49, _51_psio2_transfer);
-        ioplib_hookExportEntry(lib, 50, _52_psio2_transfer_reset);
-    } else /*if (hooked_version >= IRX_VER(2, 3))*/ {
-        // Only for the newer rom1:SIO2MAN
-        // Assume all v2.x libraries to use this interface (reset at 52)
-        ioplib_hookExportEntry(lib, 49, _49_psio2_rm_transfer_init);
-        ioplib_hookExportEntry(lib, 50, _50_psio2_unk_transfer_init);
-        ioplib_hookExportEntry(lib, 51, _51_psio2_transfer);
-        ioplib_hookExportEntry(lib, 52, _52_psio2_transfer_reset);
-    }
-
-    hooked_version = 0;
+    for (h = v ? hooks_v2 : hooks_v1; h->func != NULL; h++)
+        ioplib_hookExportEntry(lib, h->nr, orig[v][h->nr]);
+    ioplib_relinkExports(lib);
+    hooked_lib[v] = NULL;
 }
 
 static void _sio2man_hook(iop_library_t *lib)
 {
-    if (hooked_version != 0) {
-        M_DEBUG("Warning: trying to hook sio2man version 0x%x\n", lib->version);
-        M_DEBUG("         while version 0x%x already hooked\n", hooked_version);
+    const struct hook_entry *h;
+    unsigned int major = lib->version >> 8;
+    int v;
+
+    // Only the newer sio2man libraries (with reset functions) are supported
+    if (lib->version <= IRX_VER(1, 1) || major < 1 || major > 2) {
+        M_DEBUG("ERROR: sio2man version 0x%x not supported\n", lib->version);
+        return;
+    }
+    v = major - 1;
+    if (hooked_lib[v] != NULL) {
+        if (hooked_lib[v] != lib) {
+            M_DEBUG("Warning: trying to hook sio2man version 0x%x\n", lib->version);
+            M_DEBUG("         while version 0x%x already hooked\n", hooked_lib[v]->version);
+        }
         return;
     }
 
-    // Only the newer sio2man libraries (with reset functions) are supported
-    if (lib->version > IRX_VER(1, 1)) {
-        M_DEBUG("Installing sio2man hooks for version 0x%x\n", lib->version);
+    M_DEBUG("Installing sio2man hooks for version 0x%x\n", lib->version);
 
-        _23_psio2_pad_transfer_init  = ioplib_hookExportEntry(lib, 23, _23_sio2_pad_transfer_init);
-        // Lock sio2 to prevent race conditions with MC/PAD libraries
-        _23_psio2_pad_transfer_init();
+    // Lock sio2 to prevent race conditions with MC/PAD libraries
+    orig[v][23] = ioplib_hookExportEntry(lib, 23, v ? (void *)init_1_23 : (void *)init_0_23);
+    ((psio2_transfer_init)orig[v][23])();
 
-        _24_psio2_mc_transfer_init   = ioplib_hookExportEntry(lib, 24, _24_sio2_mc_transfer_init);
-        _25_psio2_transfer           = ioplib_hookExportEntry(lib, 25, _25_sio2_transfer);
-        _26_psio2_transfer_reset     = ioplib_hookExportEntry(lib, 26, _26_sio2_transfer_reset);
-        _46_psio2_pad_transfer_init  = ioplib_hookExportEntry(lib, 46, _46_sio2_pad_transfer_init);
-        _47_psio2_mc_transfer_init   = ioplib_hookExportEntry(lib, 47, _47_sio2_mc_transfer_init);
-        _48_psio2_mtap_transfer_init = ioplib_hookExportEntry(lib, 48, _48_sio2_mtap_transfer_init);
+    for (h = v ? hooks_v2 : hooks_v1; h->func != NULL; h++)
+        if (h->nr != 23)
+            orig[v][h->nr] = ioplib_hookExportEntry(lib, h->nr, h->func);
 
-        if ((lib->version >= IRX_VER(1, 2)) && (lib->version < IRX_VER(2, 0))) {
-            // Only for the newer rom0:XSIO2MAN
-            // Assume all v1.x libraries to use this interface (reset at 50)
-            _51_psio2_transfer       = ioplib_hookExportEntry(lib, 49, _51_sio2_transfer);
-            _52_psio2_transfer_reset = ioplib_hookExportEntry(lib, 50, _52_sio2_transfer_reset);
-        } else /*if (lib->version >= IRX_VER(2, 3))*/ {
-            // Only for the newer rom1:SIO2MAN
-            // Assume all v2.x libraries to use this interface (reset at 52)
-            _49_psio2_rm_transfer_init  = ioplib_hookExportEntry(lib, 49, _49_sio2_rm_transfer_init);
-            _50_psio2_unk_transfer_init = ioplib_hookExportEntry(lib, 50, _50_sio2_unk_transfer_init);
-            _51_psio2_transfer          = ioplib_hookExportEntry(lib, 51, _51_sio2_transfer);
-            _52_psio2_transfer_reset    = ioplib_hookExportEntry(lib, 52, _52_sio2_transfer_reset);
-        }
+    // Unlock sio2
+    ((psio2_transfer_reset)orig[v][26])();
 
-        // Unlock sio2
-        _26_psio2_transfer_reset();
-
-        hooked_version = lib->version;
-    } else {
-        M_DEBUG("ERROR: sio2man version 0x%x not supported\n", lib->version);
-    }
+    hooked_lib[v] = lib;
 }
 
 int (*pRegisterLibraryEntries)(iop_library_t *lib);
 static int hookRegisterLibraryEntries(iop_library_t *lib)
 {
+    int rv;
+
     M_DEBUG("RegisterLibraryEntries: %s 0x%x\n", lib->name, lib->version);
 
-    if (!strcmp(lib->name, "sio2man"))
-        _sio2man_hook(lib);
+    // Hooked before it is registered (modules that import it link to the
+    // hooks), and unhooked again when it is refused (a duplicate)
+    if (!is_sio2man(lib))
+        return pRegisterLibraryEntries(lib);
 
-    return pRegisterLibraryEntries(lib);
+    _sio2man_hook(lib);
+    rv = pRegisterLibraryEntries(lib);
+    if (rv != 0) {
+        int v = (lib->version >> 8) - 1;
+        if (v >= 0 && v <= 1 && hooked_lib[v] == lib)
+            _sio2man_unhook(v);
+    }
+
+    return rv;
 }
 
 int sio2man_hook_init()
@@ -203,11 +204,12 @@ int sio2man_hook_init()
     }
     pRegisterLibraryEntries = ioplib_hookExportEntry(lib, 6, hookRegisterLibraryEntries);
 
-    // Hook into 'sio2man' now if it's already loaded
-    lib = ioplib_getByName("sio2man");
-    if (lib != NULL) {
-        _sio2man_hook(lib);
-        ioplib_relinkExports(lib);
+    // Hook into every 'sio2man' library that is loaded already
+    for (lib = GetLoadcoreInternalData()->let_next; lib != NULL; lib = lib->prev) {
+        if (is_sio2man(lib)) {
+            _sio2man_hook(lib);
+            ioplib_relinkExports(lib);
+        }
     }
 
     return 0;
@@ -220,14 +222,13 @@ void sio2man_hook_deinit()
     M_DEBUG("%s\n", __FUNCTION__);
 
     // Unhook 'sio2man'
-    lib = ioplib_getByName("sio2man");
-    if (lib != NULL) {
-        _sio2man_unhook(lib);
-        ioplib_relinkExports(lib);
-    }
+    _sio2man_unhook(0);
+    _sio2man_unhook(1);
 
     // Unhook 'loadcore'
-    ioplib_hookExportEntry(lib, 6, pRegisterLibraryEntries);
+    lib = ioplib_getByName("loadcore");
+    if (lib != NULL)
+        ioplib_hookExportEntry(lib, 6, pRegisterLibraryEntries);
 
     // Delete locking semaphore
     DeleteSema(lock_sema);
