@@ -136,7 +136,7 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SLES_504.46" = {name = "Shadow Man: 2econd Coming",             depends = ["p-membo2k"]}
 "SLUS_204.13" = {name = "Shadow Man: 2econd Coming",             depends = ["p-membo2k"]}
 "SLES_506.08" = {name = "Shadow Man: 2econd Coming",             depends = ["p-membo2k"]}
-#"SLES_524.82" = {name = "Steel Dragon EX",                       depends = ["p-steeldr"]}
+"SLES_524.82" = {name = "Steel Dragon EX",                       depends = ["p-steeldr"]}
 "SCUS_974.65" = {name = "Ratchet - Deadlocked",                  depends = ["p-freemem"]}
 "SCES_532.85" = {name = "Ratchet Gladiator",                     depends = ["p-freemem"]}
 "SCUS_971.24" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
@@ -185,8 +185,8 @@ MODE9 = {name = "Compat MODE9: NOP"}
 #"SLES_510.43" = {name = "Spyro: Enter the Dragonfly",            cdvdman.flags = ["FAST_READ"]} # added by 1052
 
 # Workarounds, need to find a better solution
-"SLUS_200.75" = {name = "The Jungle Book: Rhythm n' Groove",     eecore.irm = [2, 4, 0]} # added by 1052 and jolek
-"SLES_500.45" = {name = "The Jungle Book: Groove Party",         eecore.irm = [2, 4, 0]} # added by 1052
+"SLUS_200.75" = {name = "The Jungle Book: Rhythm n' Groove",     eecore.irm = [2, 4, 0]} # added by J013k
+"SLES_500.45" = {name = "The Jungle Book: Groove Party",         eecore.irm = [2, 4, 0]} # added by J013k
 "SLUS_200.77" = {name = "Donald Duck - Goin' Quackers",          eecore.irm = [2, 4, 0]}
 "SLES_500.48" = {name = "Donald Duck - Quack Attack",            eecore.irm = [2, 4, 0]}
 "SLPS_200.70" = {name = "Donald Duck: Rescue Daisakusen",        eecore.irm = [2, 4, 0]} # added by 1052
@@ -197,5 +197,5 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SLES_516.54" = {name = "Mace Griffin Bounty Hunter",            eecore.irm = [2, 4, 0]} # Needed by MMCE (MCP2), but not by UDPFS ? # added by 1052
 
 # Workarounds, need to find a better solution
-"SLPM_551.19" = {name = "Galaxy Angel II: Eigou Kaiki no Toki",  eecore.cheats = [0x202FADFC, 0x0013BB80]} # added by 1052
-"SLPM_667.80" = {name = "Galaxy Angel II: Mugen Kairou no Kagi", eecore.cheats = [0x202DEE3C, 0x0013AAF0]} # added by 1052
+"SLPM_551.19" = {name = "Galaxy Angel II: Eigou Kaiki no Toki",  eecore.cheats = [0x202FADFC, 0x0013BB80]} # added by icey9527
+"SLPM_667.80" = {name = "Galaxy Angel II: Mugen Kairou no Kagi", eecore.cheats = [0x202DEE3C, 0x0013AAF0]} # added by icey9527
