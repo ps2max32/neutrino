@@ -13,7 +13,7 @@ RT_BUILTINS ?= $(PS2MAX)/build/libs/maxsdk/librt.a
 GIT_TAG = $(shell git describe --tags --exclude=latest --always 2>/dev/null)
 
 OBJS      = main.o modlist.o config.o fhi_config.o xparam.o patch.o ioprp.o tomlc17.o iso_cnf.o
-MINI_OBJS = crt0.o syscalls.o kernel.o sifrpc.o iopheap.o sbv.o fio.o fileXio.o posix.o loadfile.o iopreset.o atomic.o
+MINI_OBJS = crt0.o syscalls.o kernel.o sifrpc.o iopheap.o sbv.o fio.o fileXio.o posix.o loadfile.o iopreset.o atomic.o cdvd.o
 
 EE_OBJS_DIR = $(OUT)/obj/loader$(if $(filter 1,$(DEBUG)),.debug)
 EE_OBJS     = $(MINI_OBJS:%=$(EE_OBJS_DIR)/mini/%) $(OBJS:%=$(EE_OBJS_DIR)/%)
