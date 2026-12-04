@@ -17,6 +17,7 @@
 #include <intrman.h>
 #include <ioman.h>
 #include <thsemap.h>
+#include <xtimrman.h>
 #include <errno.h>
 #include <io_common.h>
 #include <cdvdman.h>

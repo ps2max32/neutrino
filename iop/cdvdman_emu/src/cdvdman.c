@@ -222,6 +222,31 @@ retry:
 }
 
 //--------------------------------------------------------------
+// The callback's hardware timer, held only while a callback is pending
+static int cb_timer = -1;
+static int cb_timer_irq;
+
+static int cb_timer_intr(void *args)
+{
+    // One callback: stop the timer
+    SetTimerMode(cb_timer, 0);
+    event_alarm_cb(args);
+    return 1;
+}
+
+//--------------------------------------------------------------
+/*
+ * The real CDVDMAN calls the callbacks from its CDVD interrupt handler.
+ * Here a hardware timer's interrupt calls them, about 100us later, from
+ * interrupt context as well.
+ *
+ * Not from an alarm: a callback that sets or cancels an alarm of its own
+ * from inside the kernel's alarm handling can make the kernel lose track
+ * of its alarm list, and an alarm then fires over and over (Cy Girls hangs
+ * the IOP that way). The timer is allocated for each callback only, so a
+ * game's modules find it free; without a free timer, and with the
+ * ALARM_CB compatibility flag, the alarm is used.
+ */
 void cdvdman_cb_event(int reason)
 {
     iop_sys_clock_t callback_delay = {0,0};
@@ -231,8 +256,32 @@ void cdvdman_cb_event(int reason)
     cb_data.reason = reason;
 
     ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_CB_DONE);
-    SetAlarm(&callback_delay, &event_alarm_cb, &cb_data);
+
+    if ((cdvdman_settings.flags & CDVDMAN_COMPAT_ALARM_CB) == 0)
+        cb_timer = AllocHardTimer(TC_SYSCLOCK, 32, 1);
+    if (cb_timer >= 0) {
+        cb_timer_irq = GetHardTimerIntrCode(cb_timer);
+        SetTimerMode(cb_timer, 0);
+        RegisterIntrHandler(cb_timer_irq, 1, &cb_timer_intr, &cb_data);
+        EnableIntr(cb_timer_irq);
+        SetTimerCounter(cb_timer, 0);
+        SetTimerCompare(cb_timer, 3687); // about 100us of the 36.864MHz system clock
+        // Interrupt at the compare value (repeat, as timrman does it); the handler stops it
+        SetTimerMode(cb_timer, (1 << 6) | (1 << 4) | (1 << 3));
+    } else {
+        SetAlarm(&callback_delay, &event_alarm_cb, &cb_data);
+    }
+
     WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_CB_DONE, WEF_AND, NULL);
+
+    if (cb_timer >= 0) {
+        int oldstate;
+
+        DisableIntr(cb_timer_irq, &oldstate);
+        ReleaseIntrHandler(cb_timer_irq);
+        FreeHardTimer(cb_timer);
+        cb_timer = -1;
+    }
 
     M_DEBUG("    %s(%d) done\n", __FUNCTION__, reason);
 }

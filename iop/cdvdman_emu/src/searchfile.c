@@ -126,7 +126,7 @@ lbl_startlocate:
                     tocLength = tocEntryPointer->fileSize;
                     p = &slash[1];
 
-                    if (!(cdvdman_settings.flags & CDVDMAN_COMPAT_DVD_DL)) {
+                    {
                         int on_dual;
                         unsigned int layer1_start;
                         sceCdReadDvdDualInfo(&on_dual, &layer1_start);
@@ -160,8 +160,6 @@ static int cdvdman_findfile(sceCdlFILE *pcdfile, const char *name, int layer)
 
     cdvdman_init();
 
-    if (cdvdman_settings.flags & CDVDMAN_COMPAT_DVD_DL)
-        layer = 0;
     pLayerInfo = (layer != 0) ? &layer_info[1] : &layer_info[0]; // SCE CDVDMAN simply treats a non-zero value as a signal for the 2nd layer.
 
     strncpy(cdvdman_filepath, name, sizeof(cdvdman_filepath));
@@ -218,7 +216,7 @@ static void cdvdman_searchfile_init(void)
     layer_info[0].rootDirtocLength = tocEntryPointer->fileSize;
 
     // DVD DL support
-    if (!(cdvdman_settings.flags & CDVDMAN_COMPAT_DVD_DL)) {
+    {
         int on_dual;
         unsigned int layer1_start;
         sceCdReadDvdDualInfo(&on_dual, &layer1_start);
@@ -229,6 +227,12 @@ static void cdvdman_searchfile_init(void)
             tocEntryPointer = (struct dirTocEntry *)&cdvdman_buf[0x9c];
             layer_info[1].rootDirtocLBA = layer1_start + tocEntryPointer->fileLBA;
             layer_info[1].rootDirtocLength = tocEntryPointer->fileSize;
+        } else {
+            // A single layer disc: SCE CDVDMAN reads "layer 1" from the
+            // layer 1 start that the drive reports, 0, so cdrom1: finds the
+            // files of layer 0 (World Destruction League: Thunder Tanks opens
+            // its sound that way).
+            layer_info[1] = layer_info[0];
         }
     }
 
