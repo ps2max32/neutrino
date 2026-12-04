@@ -133,7 +133,6 @@ Options:
   -gc=<compat>      Game compatibility modes, supported are:
                     - 0: IOP: Fast reads (sceCdRead)
                     - 1: dummy
-                    - 2: IOP: Sync reads (sceCdRead)
                     - 3: EE : Unhook syscalls
                     - 7: IOP: Fix game buffer overrun
                     Multiple options possible, for example -gc=23

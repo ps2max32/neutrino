@@ -12,9 +12,8 @@
 
 # CDVDMAN: compatibility flags
 # - FAST_READ = MODE0: Fast reads (sceCdRead)
-# - SYNC_READ = MODE2: Sync reads (sceCdRead)
 # - ALARM_CB  = Callbacks from an alarm, not from a hardware timer
-#cdvdman.flags = ["FAST_READ", "SYNC_READ"]
+#cdvdman.flags = ["FAST_READ"]
 
 # CDVDMAN: select the number of sectors for the FS buffer
 # A small value can increase game compatibility
@@ -98,7 +97,7 @@ eecore.mod_base = 0x95000
 # These override the default modes
 MODE0 = {name = "Compat MODE0: Fast reads (sceCdRead)",        cdvdman.flags = ["FAST_READ"]}
 MODE1 = {name = "Compat MODE1: NOP (user configurable)"}
-MODE2 = {name = "Compat MODE2: Sync reads (sceCdRead)",        cdvdman.flags = ["SYNC_READ"]}
+MODE2 = {name = "Compat MODE2: NOP (was: Sync reads)"}
 MODE3 = {name = "Compat MODE3: Unhook syscalls",               eecore.flags  = ["UNHOOK"]}
 MODE4 = {name = "Compat MODE4: NOP (user configurable)"}
 MODE5 = {name = "Compat MODE5: NOP (was: Emulate DVD-DL)"}
@@ -110,10 +109,8 @@ MODE8 = {name = "Compat MODE8: NOP (user configurable)"}
 # each test run enable the next line
 MODE9 = {name = "Compat MODE9: NOP"}
 #MODE9 = {name = "!!! TEST-01 !!!", eecore.irm = [3, 4, 0]}
-#MODE9 = {name = "!!! TEST-02 !!!", cdvdman.flags = ["SYNC_READ"]}
 #MODE9 = {name = "!!! TEST-06 !!!"}
 #MODE9 = {name = "!!! TEST-07 !!!", cdvdman.flags = ["FAST_READ"]}
-#MODE9 = {name = "!!! TEST-03 !!!", cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 #MODE9 = {name = "!!! TEST-04 !!!", depends = ["p-membo"]}
 #MODE9 = {name = "!!! TEST-05 !!!", depends = ["p-freemem"]}
 

@@ -99,7 +99,6 @@ void print_usage()
     printf("  -gc=<compat>      Game compatibility modes, supported are:\n");
     printf("                    - 0: IOP: Fast reads (sceCdRead)\n");
     printf("                    - 1: dummy\n");
-    printf("                    - 2: IOP: Sync reads (sceCdRead)\n");
     printf("                    - 3: EE : Unhook syscalls\n");
     printf("                    - 7: IOP: Fix game buffer overrun\n");
     printf("                    Multiple options possible, for example -gc=23\n");

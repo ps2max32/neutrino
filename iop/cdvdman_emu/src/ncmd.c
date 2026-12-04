@@ -52,23 +52,9 @@ int sceCdRead(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode)
         M_DEBUG("%s(%d, %d, %08x, {%d, %d, %d})\n", __FUNCTION__, (int)lsn, (int)sectors, (int)buf, mode->trycount, mode->spindlctrl, mode->datapattern);
     else
         M_DEBUG("%s(%d, %d, %08x, NULL)\n", __FUNCTION__, (int)lsn, (int)sectors, (int)buf);
-
-    // Sanity check
-    if ((cdvdman_settings.flags & CDVDMAN_COMPAT_SYNC_READ) && QueryIntrContext()) {
-        M_DEBUG("%s: ERROR: Cannot wait in interrupt context!\n", __FUNCTION__);
-        while(1){DelayThread(10000);}
-    }
 #endif
 
     result = sceCdRead_internal(lsn, sectors, buf, mode, ECS_EXTERNAL);
-    while ((result == 0) && (cdvdman_settings.flags & CDVDMAN_COMPAT_SYNC_READ)) {
-        DelayThread(10000);
-        result = sceCdRead_internal(lsn, sectors, buf, mode, ECS_EXTERNAL);
-    }
-
-    if ((result == 1) && (cdvdman_settings.flags & CDVDMAN_COMPAT_SYNC_READ)) {
-        WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED, WEF_AND, NULL);
-    }
 
     return result;
 }
