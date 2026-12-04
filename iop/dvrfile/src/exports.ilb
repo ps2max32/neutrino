@@ -1,0 +1,9 @@
+#IOP-ILB#
+# dvrfile_fhi's exports (ld.lld --irx-export): the FHI, as for udpfs_fhi and
+# mmcefhi. The entries left out only return.
+L fhi
+V 0101
+F 0000
+E 004 fhi_size
+E 005 fhi_read
+E 006 fhi_write
