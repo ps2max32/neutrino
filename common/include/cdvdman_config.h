@@ -8,6 +8,7 @@
 #define CDVDMAN_COMPAT_FAST_READ     (1<<0) // ~MODE_1
 #define CDVDMAN_COMPAT_SYNC_READ     (1<<1) // MODE_2
 #define CDVDMAN_COMPAT_DVD_DL        (1<<2) // MODE_5
+#define CDVDMAN_COMPAT_ALARM_CB      (1<<3) // callbacks from an alarm, not from a hardware timer
 
 struct cdvdman_settings_common
 {

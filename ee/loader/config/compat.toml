@@ -14,6 +14,7 @@
 # - FAST_READ = MODE0: Fast reads (sceCdRead)
 # - SYNC_READ = MODE2: Sync reads (sceCdRead)
 # - DVD_DL    = MODE5: Emulate DVD-DL
+# - ALARM_CB  = Callbacks from an alarm, not from a hardware timer
 #cdvdman.flags = ["FAST_READ", "SYNC_READ"]
 
 # CDVDMAN: select the number of sectors for the FS buffer
@@ -212,8 +213,6 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SLPM_660.57" = {name = "Taito Memories - Joukan",               cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 "SLUS_202.13" = {name = "Test Drive",                            cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 "SLES_507.78" = {name = "TD Overdrive The Brotherhood of Speed", cdvdman.flags = ["FAST_READ", "SYNC_READ"]} # added by 1052
-"SLUS_206.97" = {name = "Cy Girls (Disc 1)",                     cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLUS_208.54" = {name = "Cy Girls (Disc 2)",                     cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 "SLES_544.56" = {name = "Beverly Hills Cop",                     cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 
 # Workarounds, need to find a better solution
