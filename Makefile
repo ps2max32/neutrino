@@ -14,7 +14,7 @@ IOP_MODULES = atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemo
               imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap udpbd usbd_null
 IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
 
-IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce
+IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce iop-dvrfile
 
 iop: $(IOP_TARGETS)
 
@@ -44,6 +44,9 @@ iop-nfs:
 iop-mmce:
 	$(IOP_MAKE) -C iop/mmce
 	$(IOP_MAKE) -C iop/mmce MMCE_FHI=1
+iop-dvrfile:
+	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FS=1
+	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FHI=1
 
 # The EE side, with LLVM on ee/mini: ee_core.elf, neutrino.elf (packed by ee/packer)
 ee:
@@ -102,6 +105,9 @@ copy:
 	cp $(PS2MAX_IRX)/IEEE1394_bd_mini.irx  ee/loader/modules
 	cp $(OUT)/irx/mmceman.irx                 ee/loader/modules
 	cp $(OUT)/irx/mmcefhi.irx                 ee/loader/modules
+	cp $(OUT)/irx/dvrfile.irx                 ee/loader/modules
+	cp $(OUT)/irx/dvrfile_fhi.irx             ee/loader/modules
+	cp $(PS2MAX_IRX)/dvrdrv.irx            ee/loader/modules
 
 copy_extra:
 	cp $(OUT)/irx/gapfill.irx             ee/loader/modules

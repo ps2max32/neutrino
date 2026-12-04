@@ -14,7 +14,7 @@ long long lseek64(int fd, long long offset, int whence);
 #include <stdint.h>
 #include <loadfile.h>
 #include <iopcontrol.h>
-#include <libcdvd-common.h>
+#include <libcdvd.h>
 #include <sifrpc.h>
 #include <iopheap.h>
 #include <sbv_patches.h>
@@ -63,6 +63,7 @@ void print_usage()
     printf("                    - mmce   (file system)\n");
     printf("                    - smb    (file system, read-only)\n");
     printf("                    - nfs    (file system, read-only)\n");
+    printf("                    - dvr    (file system, PSX DVR)\n");
     printf("\n");
     printf("  -bsdfs=<driver>   Backing store fileystem drivers used for block device, supported are:\n");
     printf("                    - exfat (default)\n");
@@ -650,9 +651,9 @@ int main(int argc, char *argv[])
             return -1;
         }
 
-        // mmce, udpfs, smb and nfs devices don't have a filesystem layer
+        // mmce, udpfs, smb, nfs and dvr devices don't have a filesystem layer
         if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "smb")) ||
-            (!strcmp(sys.sBSD, "nfs")))
+            (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
             sys.sBSDFS = "no";
 
         if (!strcmp(sys.sBSDFS, "no")) {
@@ -726,11 +727,26 @@ int main(int argc, char *argv[])
         /*
          * Reboot IOP into Load Environment (LE)
          */
-        printf("Reboot IOP into Load Environment (LE)\n");
+        if (!strcmp(sys.sBSD, "dvr"))
+            printf("Switch to PSX mode and reboot IOP into Load Environment (LE)\n");
+        else
+            printf("Reboot IOP into Load Environment (LE)\n");
         SifExitIopHeap();
         SifLoadFileExit();
         SifExitRpc();
         SifInitRpc(0);
+        if (!strcmp(sys.sBSD, "dvr")) {
+            // A PSX DVR: an IOP reboot with the OSD's configuration, then
+            // S-command 0x29 (the switch to PSX mode, as #228 does it)
+            uint8_t in[4] = {0};
+            uint8_t out[16];
+            while (!SifIopReset("rom0:UDNL rom0:OSDCNF", 0)) {};
+            while (!SifIopSync()) {};
+            SifInitRpc(0);
+            sceCdInit(SCECdINoD);
+            sceCdApplySCmd(0x29, in, sizeof(in), out);
+            sceCdInit(SCECdEXIT);
+        }
         while(!SifIopReset("", 0)){};
         while(!SifIopSync()) {};
         SifInitRpc(0);
