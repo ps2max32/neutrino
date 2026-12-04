@@ -445,7 +445,7 @@ static int spisd_read_multi_do(void *buffer, uint16_t count)
 
     /* process events from DMA completion interrupt */
     while (1) {
-        uint32_t resbits;
+        u32 resbits;
 
         WaitEventFlag(sio2_event_flag, EF_SIO2_INTR_REVERSE | EF_SIO2_INTR_COMPLETE, 1, &resbits);
 
@@ -464,7 +464,7 @@ static int spisd_read_multi_do(void *buffer, uint16_t count)
                     // - Signal ISR to stop reading
                     // - Wait for complete event from ISR
                     M_DEBUG("CRC mismatch on sector %i, got: 0x%x, exp 0x%x\n", cmd.sectors_reversed, crc_b, crc_a);
-                    cmd.abort = CMD_ERROR_CRC16_INVALID;
+                    cmd.abort = CMD_ABORT_CRC16_INVALID;
                 }
 #endif
                 if (cmd.abort == 0)
@@ -523,7 +523,7 @@ static int spisd_write_multi_begin(uint32_t sector, uint16_t count)
 
 static int spisd_write_multi_do(void* buffer, uint16_t count)
 {
-    uint32_t resbits;
+    u32 resbits;
 
     /* setup DMA cmd struct */
     cmd.buffer              = buffer;
