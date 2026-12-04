@@ -229,6 +229,12 @@ static void cdvdman_searchfile_init(void)
             tocEntryPointer = (struct dirTocEntry *)&cdvdman_buf[0x9c];
             layer_info[1].rootDirtocLBA = layer1_start + tocEntryPointer->fileLBA;
             layer_info[1].rootDirtocLength = tocEntryPointer->fileSize;
+        } else {
+            // A single layer disc: SCE CDVDMAN reads "layer 1" from the
+            // layer 1 start that the drive reports, 0, so cdrom1: finds the
+            // files of layer 0 (World Destruction League: Thunder Tanks opens
+            // its sound that way).
+            layer_info[1] = layer_info[0];
         }
     }
 

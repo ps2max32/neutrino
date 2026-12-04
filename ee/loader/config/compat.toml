@@ -146,8 +146,6 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SCES_524.12" = {name = "Jackie Chan Adventures",                cdvdman.flags = ["SYNC_READ"]}
 "SLUS_218.00" = {name = "Rock Band 2",                           cdvdman.flags = ["DVD_DL"]} # added by 1052
 "SLES_554.51" = {name = "Rock Band 2",                           cdvdman.flags = ["DVD_DL"]} # added by 1052
-"SLUS_200.05" = {name = "World Destruction League Thunder Tanks",cdvdman.flags = ["DVD_DL"]} # added by 1052
-"SLES_501.70" = {name = "World Destruction League Thunder Tanks",cdvdman.flags = ["DVD_DL"]} # added by 1052
 "SCUS_971.24" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_503.61" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_506.14" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
