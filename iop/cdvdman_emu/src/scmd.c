@@ -201,14 +201,8 @@ int sceCdReadDvdDualInfo(int *on_dual, unsigned int *layer1_start)
 {
     M_DEBUG("%s(-, -)\n", __FUNCTION__);
 
-    if (cdvdman_settings.flags & CDVDMAN_COMPAT_DVD_DL) {
-        // Make layer 1 point to layer 0.
-        *layer1_start = 0;
-        *on_dual = 1;
-    } else {
-        *layer1_start = cdvdman_settings.layer1_start;
-        *on_dual = (cdvdman_settings.layer1_start > 0) ? 1 : 0;
-    }
+    *layer1_start = cdvdman_settings.layer1_start;
+    *on_dual = (cdvdman_settings.layer1_start > 0) ? 1 : 0;
 
     return 1;
 }

@@ -13,7 +13,6 @@
 # CDVDMAN: compatibility flags
 # - FAST_READ = MODE0: Fast reads (sceCdRead)
 # - SYNC_READ = MODE2: Sync reads (sceCdRead)
-# - DVD_DL    = MODE5: Emulate DVD-DL
 # - ALARM_CB  = Callbacks from an alarm, not from a hardware timer
 #cdvdman.flags = ["FAST_READ", "SYNC_READ"]
 
@@ -102,7 +101,7 @@ MODE1 = {name = "Compat MODE1: NOP (user configurable)"}
 MODE2 = {name = "Compat MODE2: Sync reads (sceCdRead)",        cdvdman.flags = ["SYNC_READ"]}
 MODE3 = {name = "Compat MODE3: Unhook syscalls",               eecore.flags  = ["UNHOOK"]}
 MODE4 = {name = "Compat MODE4: NOP (user configurable)"}
-MODE5 = {name = "Compat MODE5: Emulate DVD-DL",                cdvdman.flags = ["DVD_DL"]}
+MODE5 = {name = "Compat MODE5: NOP (was: Emulate DVD-DL)"}
 MODE6 = {name = "Compat MODE6: NOP (user configurable)"}
 MODE7 = {name = "Compat MODE7: Fix game buffer overrun",       depends = ["p-membo"]}
 MODE8 = {name = "Compat MODE8: NOP (user configurable)"}
@@ -144,8 +143,6 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SCUS_974.65" = {name = "Ratchet - Deadlocked",                  depends = ["p-freemem"]}
 "SCES_532.85" = {name = "Ratchet Gladiator",                     depends = ["p-freemem"]}
 "SCES_524.12" = {name = "Jackie Chan Adventures",                cdvdman.flags = ["SYNC_READ"]}
-"SLUS_218.00" = {name = "Rock Band 2",                           cdvdman.flags = ["DVD_DL"]} # added by 1052
-"SLES_554.51" = {name = "Rock Band 2",                           cdvdman.flags = ["DVD_DL"]} # added by 1052
 "SCUS_971.24" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_503.61" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_506.14" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
