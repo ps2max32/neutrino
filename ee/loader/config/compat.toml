@@ -142,7 +142,6 @@ MODE9 = {name = "Compat MODE9: NOP"}
 #"SLES_524.82" = {name = "Steel Dragon EX",                       depends = ["p-steeldr"]}
 "SCUS_974.65" = {name = "Ratchet - Deadlocked",                  depends = ["p-freemem"]}
 "SCES_532.85" = {name = "Ratchet Gladiator",                     depends = ["p-freemem"]}
-"SCES_524.12" = {name = "Jackie Chan Adventures",                cdvdman.flags = ["SYNC_READ"]}
 "SCUS_971.24" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_503.61" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
 "SCES_506.14" = {name = "Jak and Daxter The Precursor Legacy",   eecore.flags = ["UNHOOK"]}
@@ -199,16 +198,6 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SLUS_205.05" = {name = "Mace Griffin Bounty Hunter",            eecore.irm = [2, 4, 0]} # Needed by MMCE (MCP2), but not by UDPFS ?
 "SLES_516.53" = {name = "Mace Griffin Bounty Hunter",            eecore.irm = [2, 4, 0]} # Needed by MMCE (MCP2), but not by UDPFS ? # added by 1052
 "SLES_516.54" = {name = "Mace Griffin Bounty Hunter",            eecore.irm = [2, 4, 0]} # Needed by MMCE (MCP2), but not by UDPFS ? # added by 1052
-
-# Workarounds, need to find a better solution
-"SLPM_622.48" = {name = "Love - Mahjong!",                       cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLPM_624.29" = {name = "Love - Ping Pong!",                     cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLES_525.19" = {name = "Pink Pong",                             cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLPM_666.98" = {name = "Ragnarok Hachikengou",                  cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLPM_660.57" = {name = "Taito Memories - Joukan",               cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLUS_202.13" = {name = "Test Drive",                            cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
-"SLES_507.78" = {name = "TD Overdrive The Brotherhood of Speed", cdvdman.flags = ["FAST_READ", "SYNC_READ"]} # added by 1052
-"SLES_544.56" = {name = "Beverly Hills Cop",                     cdvdman.flags = ["FAST_READ", "SYNC_READ"]}
 
 # Workarounds, need to find a better solution
 "SLPM_551.19" = {name = "Galaxy Angel II: Eigou Kaiki no Toki",  eecore.cheats = [0x202FADFC, 0x0013BB80]} # added by 1052
