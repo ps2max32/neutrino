@@ -33,6 +33,7 @@ cdvdman_status_t cdvdman_stat;
 static struct cdvdman_cb_data cb_data;
 
 static int cdvdman_scmdsema;
+static int cdvdman_cbsema;
 
 volatile unsigned char cdvdman_cdinited = 0;
 
@@ -224,7 +225,6 @@ retry:
 //--------------------------------------------------------------
 // The callback's hardware timer, held only while a callback is pending
 static int cb_timer = -1;
-static int cb_timer_irq;
 
 static int cb_timer_intr(void *args)
 {
@@ -246,10 +246,18 @@ static int cb_timer_intr(void *args)
  * the IOP that way). The timer is allocated for each callback only, so a
  * game's modules find it free; without a free timer, and with the
  * ALARM_CB compatibility flag, the alarm is used.
+ *
+ * One callback at a time, as the drive does one command at a time: besides
+ * the read thread, a game's thread calls this for its N-commands (seek,
+ * pause, stop, standby, break), e.g. a sound driver that streams from the
+ * disc (Onimusha 2). The callback's data and timer are shared.
  */
 void cdvdman_cb_event(int reason)
 {
     iop_sys_clock_t callback_delay = {0,0};
+    int timer_irq = 0;
+
+    WaitSema(cdvdman_cbsema);
 
     M_DEBUG("    %s(%d) cb=0x%x\n", __FUNCTION__, reason, cb_data.user_cb);
 
@@ -260,10 +268,10 @@ void cdvdman_cb_event(int reason)
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_ALARM_CB) == 0)
         cb_timer = AllocHardTimer(TC_SYSCLOCK, 32, 1);
     if (cb_timer >= 0) {
-        cb_timer_irq = GetHardTimerIntrCode(cb_timer);
+        timer_irq = GetHardTimerIntrCode(cb_timer);
         SetTimerMode(cb_timer, 0);
-        RegisterIntrHandler(cb_timer_irq, 1, &cb_timer_intr, &cb_data);
-        EnableIntr(cb_timer_irq);
+        RegisterIntrHandler(timer_irq, 1, &cb_timer_intr, &cb_data);
+        EnableIntr(timer_irq);
         SetTimerCounter(cb_timer, 0);
         SetTimerCompare(cb_timer, 3687); // about 100us of the 36.864MHz system clock
         // Interrupt at the compare value (repeat, as timrman does it); the handler stops it
@@ -277,13 +285,15 @@ void cdvdman_cb_event(int reason)
     if (cb_timer >= 0) {
         int oldstate;
 
-        DisableIntr(cb_timer_irq, &oldstate);
-        ReleaseIntrHandler(cb_timer_irq);
+        DisableIntr(timer_irq, &oldstate);
+        ReleaseIntrHandler(timer_irq);
         FreeHardTimer(cb_timer);
         cb_timer = -1;
     }
 
     M_DEBUG("    %s(%d) done\n", __FUNCTION__, reason);
+
+    SignalSema(cdvdman_cbsema);
 }
 
 //--------------------------------------------------------------
@@ -350,6 +360,8 @@ int _start(int argc, char **argv)
     smp.attr = 0;
     smp.option = 0;
     cdvdman_scmdsema = CreateSema(&smp);
+    // The callbacks' semaphore
+    cdvdman_cbsema = CreateSema(&smp);
 
     // Create interrupt event flag
     event.attr = EA_MULTI;
