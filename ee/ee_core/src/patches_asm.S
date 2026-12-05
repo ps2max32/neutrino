@@ -44,16 +44,5 @@ SRWI_IncrementCntrlFlag:
     ei
 .end SRWI_IncrementCntrlFlag
 
-.globl RnC3_AlwaysAllocMem
-.ent RnC3_AlwaysAllocMem
-RnC3_AlwaysAllocMem:            # Read the comments on the "Ratchet and Clank: Up Your Arsenal" patch in patches.c
-    addu    $t0, $a0, $s1
-    lui     $v1, 0x2000         # Bypass the cache because the cache has already been flushed by the game.
-    or      $t0, $v1
-    addiu   $v1, $zero, 1
-    jr      $ra
-    sb      $v1, 0x3D8($t0)     # Change "beqz $s7, 0x13" in iop_stash_daemon to "beqz $s7, 0x01"
-.end RnC3_AlwaysAllocMem
-
 .set pop
 

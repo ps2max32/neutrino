@@ -44,7 +44,6 @@ typedef struct
 #define PATCH_GENERIC_CAPCOM     0xBABECAFE
 #define PATCH_VIRTUA_QUEST       0xDEADBEE3
 #define PATCH_SRW_IMPACT         0x0021E808
-#define PATCH_RNC_UYA            0x00398498
 #define PATCH_ZOMBIE_ZONE        0xEEE62525
 #define PATCH_DOT_HACK           0x0D074A37
 #define PATCH_SOS                0x30303030
@@ -72,10 +71,6 @@ static const patchlist_t patch_list[] = {
     {"SLES_553.46", {0x0035414C, 0x2402FFFF, 0x0C0EE74E}},             // Rugby League 2: World Cup Edition PAL
     {"SLPS_251.03", {PATCH_SRW_IMPACT,       0x00000000, 0x00000000}}, // Super Robot Wars IMPACT Limited Edition
     {"SLPS_251.04", {PATCH_SRW_IMPACT,       0x00000000, 0x00000000}}, // Super Robot Wars IMPACT
-    {"SCUS_973.53", {PATCH_RNC_UYA,          0x0084c645, 0x00000000}}, // Ratchet and Clank: Up Your Arsenal NTSC
-    {"SCES_524.56", {PATCH_RNC_UYA,          0x0084c726, 0x00000000}}, // Ratchet and Clank: Up Your Arsenal PAL
-    {"SCPS_150.84", {PATCH_RNC_UYA,          0x00851883, 0x00000000}}, // Ratchet and Clank: Up Your Arsenal JAP
-    {"SCKA_200.37", {PATCH_RNC_UYA,          0x0086cf08, 0x00000000}}, // Ratchet and Clank: Up Your Arsenal KOR
     {"SLES_533.98", {PATCH_ZOMBIE_ZONE,      0x001b2c08, 0x00000000}}, // Zombie Zone
     {"SLES_544.61", {PATCH_ZOMBIE_ZONE,      0x001b3e20, 0x00000000}}, // Zombie Hunters
     {"SLPM_625.25", {PATCH_ZOMBIE_ZONE,      0x001b1dc0, 0x00000000}}, // Simple 2000 Series Vol. 61: The Oneechanbara
@@ -178,54 +173,6 @@ static void SRWI_IMPACT_patches(void)
         The problem is solved because the main thread can then interrupt the callback thread until it has completed its tasks.    */
     // In cdvCallBack()
     _sw(0x24040060, 0x0021e944); // addiu $a0, $zero, 0x60 (Set the CD/DVD callback thread's priority to 0x60)
-}
-
-void RnC3_AlwaysAllocMem(void);
-
-static void RnC3_UYA_patches(void *address)
-{
-    unsigned int word1, word2;
-
-    /*  Preserve the pointer to the allocated IOP RAM.
-        This game's main executable is obfuscated and/or compressed in some way,
-        but thankfully the segment that needs to be patched is just offset by 1 byte.
-
-        It contains an IOP module that seems to load other modules (iop_stash_daemon),
-        which unfortunately seems to be the heart of its anti-emulator protection system.
-        It (and the EE-side code) appears to be playing around with a pointer to IOP RAM,
-        based on the modules that are loaded.
-
-        Right before this IOP module is loaded with a custom LoadModuleBuffer function, the game will allocate a large buffer on the IOP.
-        This buffer is then used for loading iop_stash_daemon, which also uses it to load other modules before freeing it.
-        Unfortunately, the developers appear to have hardcoded the pointer, rather than using the return value of sceAllocSysMemory().
-
-        This module will also check for the presence of bit 29 in the pointer. If it's absent, then the code will not allocate memory and the game will freeze after the first cutscene in Veldin.
-        Like with crazyc's original patch, this branch here will have to be adjusted:
-            beqz $s7, 0x13
-        ... to be:
-            beqz $s7, 0x01
-
-        iop_stash_daemon will play with the pointer in the following ways, based on each module it finds:
-            1. if it's a module with no name (first 4 characters are 0s), left-shift once.
-            2. if it's a module beginning with "Deci", left-shift once.
-            3. if it's a module beginning with "cdvd", right-shift once.
-        Otherwise, nothing is done for the module.
-
-        Only modules up to before the 3rd last will be considered.
-
-        For us, it's about preserving the pointer to the allocated buffer and to adjust it accordingly:
-            For TOOL units, there are 6 DECI2 modules and 2 libcdvd modules. Therefore the pointer should be right-shifted by 4.
-            For retail units, there are 2 libcdvd modules. Therefore the pointer should be left-shifted by 2.    */
-
-    word1 = JAL((unsigned int)&RnC3_AlwaysAllocMem);
-#ifdef _DTL_T10000
-    word2 = 0x00021903; // sra $v1, $v0, 4    For DTL-T10000.
-#else
-    word2 = 0x00021880; // sll $v1, $v0, 2    For retail sets.
-#endif
-
-    memcpy(address, &word1, 4);
-    memcpy((u8 *)address + 8, &word2, 4);
 }
 
 static void (*pZZscePadEnd)(void);
@@ -644,10 +591,6 @@ void apply_patches(const char *path)
                 case PATCH_SRW_IMPACT:
                     if (file_eq_gameid)
                         SRWI_IMPACT_patches();
-                    break;
-                case PATCH_RNC_UYA:
-                    if (file_eq_gameid)
-                        RnC3_UYA_patches((unsigned int *)p->patch.val);
                     break;
                 case PATCH_ZOMBIE_ZONE:
                     if (file_eq_gameid)
