@@ -5,8 +5,8 @@
 
 #include <intrman.h>
 #include <loadcore.h>
-#ifdef DEBUG
 #include <stdio.h>
+#ifdef DEBUG
 #include <sysmem.h>
 #endif
 
