@@ -225,11 +225,26 @@ retry:
 //--------------------------------------------------------------
 // The callback's hardware timer, held only while a callback is pending
 static int cb_timer = -1;
+static int cb_timer_irq;
+
+static volatile int cb_timer_armed;
+
+// Acknowledge the timer's interrupt request in the interrupt controller
+static void cb_timer_ack(void)
+{
+    *(volatile u32 *)0xBF801070 = ~(1 << cb_timer_irq); // I_STAT: writing 0 clears
+}
 
 static int cb_timer_intr(void *args)
 {
     // One callback: stop the timer
     SetTimerMode(cb_timer, 0);
+    cb_timer_ack();
+    // An interrupt more (the timer passed its compare value again before it
+    // was stopped, or a request left from before) must not call it again
+    if (!cb_timer_armed)
+        return 1;
+    cb_timer_armed = 0;
     event_alarm_cb(args);
     return 1;
 }
@@ -255,7 +270,6 @@ static int cb_timer_intr(void *args)
 void cdvdman_cb_event(int reason)
 {
     iop_sys_clock_t callback_delay = {0,0};
-    int timer_irq = 0;
 
     WaitSema(cdvdman_cbsema);
 
@@ -268,12 +282,15 @@ void cdvdman_cb_event(int reason)
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_ALARM_CB) == 0)
         cb_timer = AllocHardTimer(TC_SYSCLOCK, 32, 1);
     if (cb_timer >= 0) {
-        timer_irq = GetHardTimerIntrCode(cb_timer);
+        cb_timer_irq = GetHardTimerIntrCode(cb_timer);
         SetTimerMode(cb_timer, 0);
-        RegisterIntrHandler(timer_irq, 1, &cb_timer_intr, &cb_data);
-        EnableIntr(timer_irq);
         SetTimerCounter(cb_timer, 0);
         SetTimerCompare(cb_timer, 3687); // about 100us of the 36.864MHz system clock
+        // No request left from the timer's previous use
+        cb_timer_ack();
+        RegisterIntrHandler(cb_timer_irq, 1, &cb_timer_intr, &cb_data);
+        cb_timer_armed = 1;
+        EnableIntr(cb_timer_irq);
         // Interrupt at the compare value (repeat, as timrman does it); the handler stops it
         SetTimerMode(cb_timer, (1 << 6) | (1 << 4) | (1 << 3));
     } else {
@@ -285,8 +302,8 @@ void cdvdman_cb_event(int reason)
     if (cb_timer >= 0) {
         int oldstate;
 
-        DisableIntr(timer_irq, &oldstate);
-        ReleaseIntrHandler(timer_irq);
+        DisableIntr(cb_timer_irq, &oldstate);
+        ReleaseIntrHandler(cb_timer_irq);
         FreeHardTimer(cb_timer);
         cb_timer = -1;
     }
