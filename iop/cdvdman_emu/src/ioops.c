@@ -9,6 +9,22 @@
 
 #define CDVDMAN_FS_BUF_ALIGNMENT 64
 static u8 *cdvdman_fs_buf;
+// The sector in cdvdman_fs_buf, as SCE CDVDMAN's iocache: small reads in the
+// same sector come from memory, not from the disc (~0: none)
+static u32 cdvdman_fs_buf_lsn = ~0u;
+
+// One sector of a file into cdvdman_fs_buf, unless it is there already
+static void cdvdman_fs_read_sector(u32 lsn)
+{
+    if (lsn == cdvdman_fs_buf_lsn)
+        return;
+    cdvdman_fs_buf_lsn = ~0u;
+    while (sceCdRead_internal(lsn, 1, cdvdman_fs_buf, NULL, ECS_IOOPS) == 0)
+        DelayThread(10000);
+    sceCdSync(0);
+    if (sceCdGetError() == SCECdErNO)
+        cdvdman_fs_buf_lsn = lsn;
+}
 static int cdrom_sema;
 #define CDVDMAN_MODULE_VERSION 0x225
 static int cdvdman_debug_print_flag = 0;
@@ -258,14 +274,12 @@ static int cdrom_read(iop_file_t *f, void *buf, int size)
             nbytes = 2048 - offset;
             if (size < nbytes)
                 nbytes = size;
-            while (sceCdRead_internal(fh->lsn + (fh->position / 2048), 1, cdvdman_fs_buf, NULL, ECS_IOOPS) == 0)
-                DelayThread(10000);
+            cdvdman_fs_read_sector(fh->lsn + (fh->position / 2048));
 
             fh->position += nbytes;
             size -= nbytes;
             rpos += nbytes;
 
-            sceCdSync(0);
             memcpy(buf, &cdvdman_fs_buf[offset], nbytes);
             buf = (void *)((u8 *)buf + nbytes);
         }
@@ -287,13 +301,11 @@ static int cdrom_read(iop_file_t *f, void *buf, int size)
 
         // Phase 3: read any remaining data that isn't divisible by 2048.
         if ((nbytes = size) > 0) {
-            while (sceCdRead_internal(fh->lsn + (fh->position / 2048), 1, cdvdman_fs_buf, NULL, ECS_IOOPS) == 0)
-                DelayThread(10000);
+            cdvdman_fs_read_sector(fh->lsn + (fh->position / 2048));
 
             fh->position += nbytes;
             rpos += nbytes;
 
-            sceCdSync(0);
             memcpy(buf, cdvdman_fs_buf, nbytes);
         }
     }
@@ -387,9 +399,7 @@ static int cdrom_dread(iop_file_t *f, iox_dirent_t *dirent)
     M_DEBUG("%s fh->lsn=%lu\n", __FUNCTION__, fh->lsn);
 
     sceCdDiskReady(0);
-    while (sceCdRead_internal(fh->lsn, 1, cdvdman_fs_buf, NULL, ECS_IOOPS) == 0)
-        DelayThread(10000);
-    sceCdSync(0);
+    cdvdman_fs_read_sector(fh->lsn);
 
     do {
         r = 0;
@@ -596,6 +606,8 @@ int sceCdSC(int code, int *param)
         case CDSC_IO_SEMA:
             if (*param) {
                 WaitSema(cdrom_sema);
+                // CDVDFSV reads into cdvdman_fs_buf (sceGetFsvRbuf2)
+                cdvdman_fs_buf_lsn = ~0u;
             } else
                 SignalSema(cdrom_sema);
 

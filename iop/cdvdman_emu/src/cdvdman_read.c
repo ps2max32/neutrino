@@ -39,129 +39,174 @@ static unsigned int cdvdman_read_sectors_end_cb(void *arg)
 }
 
 //-------------------------------------------------------------------------
-// Calculate and return the time it takes to read these sectors
-static u32 accurate_read_clocks(u32 lsn, unsigned int sectors)
+// Timing of the PS2's disc drive, measured on a SCPH-70004 (a PS2 CD and a
+// dual layer PS2 DVD, PTP), with sceCdRead from the IOP:
+//
+// - Read speed: rises linearly with the lsn. CD: 1372 KiB/s at lsn 0, +6.57
+//   KiB/s per 1000 sectors, at most 3000 KiB/s (from lsn ~250000). DVD: 2129
+//   KiB/s at lsn 0, +1.62 KiB/s per 1000 sectors; at most 4x (5400 KiB/s).
+//   The same with SCECdSpinMax and SCECdSpinNom. Layer 1 (PTP) starts at the
+//   inside again, as layer 0.
+// - Read-ahead: after a read the drive goes on reading, until 32 sectors are
+//   buffered; then it pauses until they are read, and going on costs a short
+//   seek (CD ~11 ms, DVD ~30 ms).
+// - A read less than 32 sectors past the end of the previous one is read
+//   through; any other read seeks: a + b * cbrt(distance in sectors) on
+//   average, including the rotational latency. CD: 14.9 ms + 4.41 ms * cbrt,
+//   from ~20 ms (the same sector again) to ~320 ms (the whole disc). DVD:
+//   59 ms + 2.0 ms * cbrt, ~61 ms to ~320 ms (16% above the seek tests: what
+//   a replay of a game's reads on the real drive took). A change of layer
+//   adds ~50 ms.
+//
+// All in IOP clocks (36.864 MHz); integer only, once per read.
+
+#define READ_AHEAD_SECTORS 32
+
+// microseconds to clocks, without overflow up to ~930 s
+static u32 usec_to_clocks(u32 usec)
 {
-    u32 usec_per_sector;
-    // Read-ahead tracking
-    static u64 clock_last_read_end; // clock at which the next read will start reading into the read-ahead buffer
-    static u32 next_read_lsn; // lsn of the next read into the read-ahead buffer
+    return usec * 36 + (usec * 108) / 125; // * 36.864
+}
 
-    /*
-     * Limit transfer speed to match the physical drive in the ps2
-     *
-     * Base read speeds:
-     * -  1x =  150KiB/s =   75 sectors/s for CD
-     * -  1x = 1350KiB/s =  675 sectors/s for DVD
-     *
-     * Maximum read speeds:
-     * - 24x = 3600KiB/s = 1900 sectors/s for CD
-     * -  4x = 5400KiB/s = 2700 sectors/s for DVD
-     *
-     * CLV read speed is constant (Maximum / 2.4):
-     * - 10.00x = 1500KiB/s for CD
-     * -  1.67x = 2250KiB/s for DVD
-     *
-     * CAV read speed is:
-     * - Same as CLV at the inner sectors
-     * - Same as max at the outer sectors
-     *
-     * Sony documentation states only CAV is used.
-     * But there is some discussion about if this is true 100% of the time.
-     */
+// Cube root, rounded down (x up to 2^32 - 1)
+static u32 icbrt(u32 x)
+{
+    u32 lo = 0, hi = 1625; // 1625^3 < 2^32 < 1626^3
 
-    if (cdvdman_settings.media == 0x12) {
-        // CD constant values
-        // ------------------
-        // 2 KiB
-        // 1000000 us / s
-        // 333000 sectors per CD
-        // 1500 KiB/s inner speed (10X)
-        // 3600 KiB/s outer speed (24X)
-        const u32 cd_const_1 = (1000000 * 2 * 333000ll) / (3600 - 1500);
-        const u32 cd_const_2 = (       1500 * 333000ll) / (3600 - 1500);
-        usec_per_sector = cd_const_1 / (cd_const_2 + lsn);
-        // CD is limited to 3000KiB/s = 667us / sector
-        if (usec_per_sector < 667)
-            usec_per_sector = 667;
-    } else if (cdvdman_settings.layer1_start != 0) {
-        // DVD dual layer constant values
-        // ------------------------------
-        // 2 KiB
-        // 1000000 us / s
-        // 2084960 sectors per DVD (8.5GB/2)
-        // 2250 KiB/s inner speed (1.67X)
-        // 5400 KiB/s outer speed (4X)
-        const u32 dvd_dl_const_1 = (1000000 * 2 * 2084960ll) / (5400 - 2250);
-        const u32 dvd_dl_const_2 = (       2250 * 2084960ll) / (5400 - 2250);
-        // For dual layer DVD, the second layer starts at 0
-        // PS2 uses PTP = Parallel Track Path
-        u32 effective_lsn = lsn;
-        if (effective_lsn >= cdvdman_settings.layer1_start)
-            effective_lsn -= cdvdman_settings.layer1_start;
-
-        usec_per_sector = dvd_dl_const_1 / (dvd_dl_const_2 + effective_lsn);
+    while (lo < hi) {
+        u32 mid = (lo + hi + 1) / 2;
+        if (mid * mid * mid <= x)
+            lo = mid;
+        else
+            hi = mid - 1;
     }
-    else {
-        // DVD single layer constant values
-        // --------------------------------
-        // 2 KiB
-        // 1000000 us / s
-        // 2298496 sectors per DVD (4.7GB)
-        // 2250 KiB/s inner speed (1.67X)
-        // 5400 KiB/s outer speed (4X)
-        const u32 dvd_sl_const_1 = (1000000 * 2 * 2298496ll) / (5400 - 2250);
-        const u32 dvd_sl_const_2 = (       2250 * 2298496ll) / (5400 - 2250);
-        usec_per_sector = dvd_sl_const_1 / (dvd_sl_const_2 + lsn);
+    return lo;
+}
+
+static int media_is_cd(void)
+{
+    return cdvdman_settings.media == SCECdPS2CD || cdvdman_settings.media == SCECdPS2CDDA;
+}
+
+// The lsn as a place on its layer: layer 1 (PTP) starts at the inside too
+static u32 layer_lsn(u32 lsn)
+{
+    if (cdvdman_settings.layer1_start != 0 && lsn >= cdvdman_settings.layer1_start)
+        return lsn - cdvdman_settings.layer1_start;
+    return lsn;
+}
+
+static int lsn_layer(u32 lsn)
+{
+    return cdvdman_settings.layer1_start != 0 && lsn >= cdvdman_settings.layer1_start;
+}
+
+// Time to read one sector at this lsn, in microseconds
+static u32 usec_per_sector(u32 lsn)
+{
+    u32 usec;
+
+    lsn = layer_lsn(lsn);
+    if (media_is_cd()) {
+        // 2000000 / (1372 + 0.006565 * lsn): 2 KiB in us at KiB/s
+        usec = 304632214u / (208952u + lsn);
+        if (usec < 667) // 3000 KiB/s
+            usec = 667;
+    } else {
+        // 2000000 / (2129 + 0.001621 * lsn)
+        usec = (u32)(1233648652u / (1313495u + lsn));
+        if (usec < 370) // 4x, 5400 KiB/s
+            usec = 370;
     }
+    return usec;
+}
 
-    M_DEBUG("    Sector %lu (%u sectors) CAV usec_per_sector = %d\n", lsn, sectors, usec_per_sector);
+// Average time to seek from one lsn to another, in microseconds
+static u32 seek_usec(u32 from, u32 to)
+{
+    u32 a = layer_lsn(from), b = layer_lsn(to);
+    u32 dist = a > b ? a - b : b - a;
+    u32 usec;
 
-    // Delay clocks for the actual read
-    u32 clocks_delay = usec_per_sector * sectors * 37; // 36.864 MHz
+    // cbrt(dist * 64) = 4 * cbrt(dist): a quarter step (dist up to 67M)
+    u32 c4 = icbrt(dist * 64);
+    if (media_is_cd())
+        usec = 14900 + (4406 * c4) / 4;
+    else
+        usec = 59000 + (2004 * c4) / 4;
+    if (lsn_layer(from) != lsn_layer(to))
+        usec += 50000;
+    return usec;
+}
 
-    // Current system clock @ 36.864 MHz
+// Drive state: what it has read ahead, and whether it goes on
+static u32 next_read_lsn;  // the sector after the previous read (the read-ahead's first)
+static u32 buffered_base;  // sectors read ahead at clock_fill_start
+static u64 clock_fill_start; // since when it reads ahead (when not paused)
+static int drive_paused;   // the buffer was full: it waits until it is empty
+static int drive_started;
+
+// The time this read takes on the drive, in clocks, and the time per sector
+// at its place: what is more than the sectors' read time (a seek) comes
+// before the first sector, what is less (read ahead) makes the first ones free.
+static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_sector)
+{
     iop_sys_clock_t sysclock;
+    u64 clock_now;
+    u32 cps, total;
+
     GetSystemTime(&sysclock);
-    // Convert to easy to use u64 value
-    // NOTE that using u64 is EXPENSIVE becouse the IOP is only 32 bit
-    u64 clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
-    // First time initialization
-    if (clock_last_read_end == 0)
-        clock_last_read_end = clock_now;
+    clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
 
-    if (lsn == next_read_lsn) {
-        // Reading consecutive sectors
-        // These sectors can be read into the read-ahead buffer of the DVD drive
-        // Size = 16 sectors = 32KiB
-        // source: https://github.com/PCSX2/pcsx2/blob/master/pcsx2/CDVD/CDVD.cpp
+    cps = usec_to_clocks(usec_per_sector(lsn));
 
-        // How much has been read-ahead
-        u32 clocks_read_ahead = clock_now - clock_last_read_end;
-        // Limit to 16 sectors
-        if (clocks_read_ahead > (usec_per_sector * 37 * 16)) { // 36.864 MHz
-            clocks_read_ahead = usec_per_sector * 37 * 16; // 36.864 MHz
-        }
-
-        if (clocks_delay < clocks_read_ahead) {
-            // All sectors have already been read
-            clocks_delay = 0;
-            //M_PRINTF("clocks to 0\n");
+    // Sectors the drive has read ahead now
+    u32 buffered = buffered_base;
+    if (drive_started && !drive_paused && clock_now > clock_fill_start) {
+        u64 elapsed = clock_now - clock_fill_start;
+        u32 full = (READ_AHEAD_SECTORS - buffered) * cps;
+        if (elapsed >= full) {
+            // Full: the drive pauses, until the buffer is empty again
+            buffered = READ_AHEAD_SECTORS;
+            drive_paused = 1;
         } else {
-            // Some sectors have been read-ahead
-            //M_PRINTF("clocks %d - %d\n", clocks_delay, clocks_read_ahead);
-            clocks_delay -= clocks_read_ahead;
-            clock_last_read_end = clock_now + clocks_delay;
+            buffered += (u32)elapsed / cps;
+        }
+    }
+
+    if (drive_started && lsn >= next_read_lsn && lsn - next_read_lsn < READ_AHEAD_SECTORS) {
+        // Read through, from the read-ahead's first sector to this read's last
+        u32 needed = lsn - next_read_lsn + sectors;
+        if (needed <= buffered) {
+            // All read ahead: the drive goes on (or stays paused) from here
+            total = 0;
+            buffered_base = buffered - needed;
+            clock_fill_start = clock_now;
+        } else {
+            total = (needed - buffered) * cps;
+            // Paused: going on costs a short seek back to where it stopped
+            if (drive_paused)
+                total += usec_to_clocks(media_is_cd() ? 11000 : 30000);
+            buffered_base = 0;
+            drive_paused = 0;
+            clock_fill_start = clock_now + total;
         }
     } else {
-        // Reading random sectors
-        // Add seek time?
+        // Seek from where the drive is now
+        u32 from = drive_started ? next_read_lsn + buffered : 0;
+        total = usec_to_clocks(seek_usec(from, lsn)) + sectors * cps;
+        buffered_base = 0;
+        drive_paused = 0;
+        clock_fill_start = clock_now + total;
     }
 
-    next_read_lsn = lsn + sectors;
-    clock_last_read_end = clock_now + clocks_delay;
+    *clocks_per_sector = cps;
 
-    return clocks_delay;
+    drive_started = 1;
+    next_read_lsn = lsn + sectors;
+
+    M_DEBUG("    %s lsn=%lu sectors=%u: %lu clocks, %lu per sector\n", __FUNCTION__, lsn, sectors, total, cps);
+    return total;
 }
 
 //-------------------------------------------------------------------------
@@ -170,7 +215,9 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
     unsigned int remaining;
     void *ptr;
     int endOfMedia = 0;
-    u32 clocks_delay = 0;
+    int timed = 0;
+    u32 clocks_total = 0;  // the drive's time for what is still to come
+    u32 clocks_sector = 0; // its time per sector
     u32 mediaLsnCount = fhi_get_lsn();
 
     M_DEBUG("    %s lsn=%lu sectors=%u buf=%p\n", __FUNCTION__, lsn, sectors, buf);
@@ -194,23 +241,37 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
     }
 
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_FAST_READ) == 0) {
-        // Get the number of clocks delay per sector
-        clocks_delay = accurate_read_clocks(lsn, sectors) / sectors;
+        timed = 1;
+        clocks_total = accurate_read_clocks(lsn, sectors, &clocks_sector);
     }
 
     cdvdman_stat.err = SCECdErNO;
     for (ptr = buf, remaining = sectors; remaining > 0;) {
         unsigned int SectorsToRead = remaining;
+        u32 clocks_delay = 0;
 
-        if (clocks_delay > 0) {
-            // Limit transfers to a maximum length of 8, with a restricted transfer rate.
-            iop_sys_clock_t TargetTime;
+        if (timed) {
+            // Limit transfers to a maximum length of 8, at the drive's speed:
+            // this part ends when the drive would have the rest still to read
+            // (a seek comes before the first sectors, read-ahead makes them free)
+            u32 clocks_rest;
 
             if (SectorsToRead > 8)
                 SectorsToRead = 8;
 
+            clocks_rest = (remaining - SectorsToRead) * clocks_sector;
+            if (clocks_rest > clocks_total)
+                clocks_rest = clocks_total;
+            clocks_delay = clocks_total - clocks_rest;
+            clocks_total = clocks_rest;
+            if (clocks_delay < 1000) // ~27 us: not worth an alarm
+                clocks_delay = 0;
+        }
+        if (clocks_delay > 0) {
+            iop_sys_clock_t TargetTime;
+
             TargetTime.hi = 0;
-            TargetTime.lo = clocks_delay * SectorsToRead;
+            TargetTime.lo = clocks_delay;
             ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
             SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
         }
