@@ -33,6 +33,7 @@ cdvdman_status_t cdvdman_stat;
 static struct cdvdman_cb_data cb_data;
 
 static int cdvdman_scmdsema;
+static int cdvdman_cbsema;
 
 volatile unsigned char cdvdman_cdinited = 0;
 
@@ -226,10 +227,24 @@ retry:
 static int cb_timer = -1;
 static int cb_timer_irq;
 
+static volatile int cb_timer_armed;
+
+// Acknowledge the timer's interrupt request in the interrupt controller
+static void cb_timer_ack(void)
+{
+    *(volatile u32 *)0xBF801070 = ~(1 << cb_timer_irq); // I_STAT: writing 0 clears
+}
+
 static int cb_timer_intr(void *args)
 {
     // One callback: stop the timer
     SetTimerMode(cb_timer, 0);
+    cb_timer_ack();
+    // An interrupt more (the timer passed its compare value again before it
+    // was stopped, or a request left from before) must not call it again
+    if (!cb_timer_armed)
+        return 1;
+    cb_timer_armed = 0;
     event_alarm_cb(args);
     return 1;
 }
@@ -246,10 +261,17 @@ static int cb_timer_intr(void *args)
  * the IOP that way). The timer is allocated for each callback only, so a
  * game's modules find it free; without a free timer, and with the
  * ALARM_CB compatibility flag, the alarm is used.
+ *
+ * One callback at a time, as the drive does one command at a time: besides
+ * the read thread, a game's thread calls this for its N-commands (seek,
+ * pause, stop, standby, break), e.g. a sound driver that streams from the
+ * disc (Onimusha 2). The callback's data and timer are shared.
  */
 void cdvdman_cb_event(int reason)
 {
     iop_sys_clock_t callback_delay = {0,0};
+
+    WaitSema(cdvdman_cbsema);
 
     M_DEBUG("    %s(%d) cb=0x%x\n", __FUNCTION__, reason, cb_data.user_cb);
 
@@ -262,10 +284,13 @@ void cdvdman_cb_event(int reason)
     if (cb_timer >= 0) {
         cb_timer_irq = GetHardTimerIntrCode(cb_timer);
         SetTimerMode(cb_timer, 0);
-        RegisterIntrHandler(cb_timer_irq, 1, &cb_timer_intr, &cb_data);
-        EnableIntr(cb_timer_irq);
         SetTimerCounter(cb_timer, 0);
         SetTimerCompare(cb_timer, 3687); // about 100us of the 36.864MHz system clock
+        // No request left from the timer's previous use
+        cb_timer_ack();
+        RegisterIntrHandler(cb_timer_irq, 1, &cb_timer_intr, &cb_data);
+        cb_timer_armed = 1;
+        EnableIntr(cb_timer_irq);
         // Interrupt at the compare value (repeat, as timrman does it); the handler stops it
         SetTimerMode(cb_timer, (1 << 6) | (1 << 4) | (1 << 3));
     } else {
@@ -284,6 +309,8 @@ void cdvdman_cb_event(int reason)
     }
 
     M_DEBUG("    %s(%d) done\n", __FUNCTION__, reason);
+
+    SignalSema(cdvdman_cbsema);
 }
 
 //--------------------------------------------------------------
@@ -350,6 +377,8 @@ int _start(int argc, char **argv)
     smp.attr = 0;
     smp.option = 0;
     cdvdman_scmdsema = CreateSema(&smp);
+    // The callbacks' semaphore
+    cdvdman_cbsema = CreateSema(&smp);
 
     // Create interrupt event flag
     event.attr = EA_MULTI;
