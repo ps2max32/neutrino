@@ -58,6 +58,26 @@ void bdm_disconnect_bd(struct block_device *bd)
 }
 
 //---------------------------------------------------------------------------
+// The FHI interface counts in 512 byte sectors, the block device in its own
+// sector size (2048 for an optical drive over UDPBD). Converts a range to the
+// block device's sectors and returns the number of 512 byte sectors in one,
+// or 0 when the range does not start and end on a block device sector.
+static unsigned int to_bd_sectors(unsigned int *sector_start, unsigned int *sector_count)
+{
+    unsigned int n = g_bd->sectorSize / 512;
+
+    if (n <= 1)
+        return 1;
+    if ((*sector_start % n) != 0 || (*sector_count % n) != 0) {
+        M_DEBUG("%s: %u+%u not on %u byte sectors\n", __func__, *sector_start, *sector_count, g_bd->sectorSize);
+        return 0;
+    }
+    *sector_start /= n;
+    *sector_count /= n;
+    return n;
+}
+
+//---------------------------------------------------------------------------
 // FHI export #4
 uint32_t fhi_size(int file_handle)
 {
@@ -74,6 +94,7 @@ uint32_t fhi_size(int file_handle)
 int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned int sector_count)
 {
     int rv;
+    unsigned int n;
     struct fhi_bd_file *ff;
 
     if (file_handle)
@@ -84,7 +105,14 @@ int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned 
 
     ff = &fhi.file[file_handle];
     WaitSema(bdm_io_sema);
-    rv = bd_defrag_read(g_bd, ff->frag_count, &fhi.frags[ff->frag_start], sector_start, buffer, sector_count);
+    n = to_bd_sectors(&sector_start, &sector_count);
+    if (n == 0)
+        rv = -1;
+    else {
+        rv = bd_defrag_read(g_bd, ff->frag_count, &fhi.frags[ff->frag_start], sector_start, buffer, sector_count);
+        if (rv > 0)
+            rv *= n;
+    }
     SignalSema(bdm_io_sema);
 
     return rv;
@@ -95,6 +123,7 @@ int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned 
 int fhi_write(int file_handle, const void *buffer, unsigned int sector_start, unsigned int sector_count)
 {
     int rv;
+    unsigned int n;
     struct fhi_bd_file *ff;
 
     if (file_handle)
@@ -105,7 +134,14 @@ int fhi_write(int file_handle, const void *buffer, unsigned int sector_start, un
 
     ff = &fhi.file[file_handle];
     WaitSema(bdm_io_sema);
-    rv = bd_defrag_write(g_bd, ff->frag_count, &fhi.frags[ff->frag_start], sector_start, buffer, sector_count);
+    n = to_bd_sectors(&sector_start, &sector_count);
+    if (n == 0)
+        rv = -1;
+    else {
+        rv = bd_defrag_write(g_bd, ff->frag_count, &fhi.frags[ff->frag_start], sector_start, buffer, sector_count);
+        if (rv > 0)
+            rv *= n;
+    }
     SignalSema(bdm_io_sema);
 
     return rv;
