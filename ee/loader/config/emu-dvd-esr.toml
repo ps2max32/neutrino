@@ -3,6 +3,9 @@ name = "Builtin DVD drive with ESR patched disk"
 
 # Modules to load
 [[module]]
+file = "allowdvdv.irx"
+env = ["LE"]
+[[module]]
 file = "cdvdman_esr1.irx"
 env = ["LE", "EE"]
 [[module]]
