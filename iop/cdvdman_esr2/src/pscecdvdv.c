@@ -123,11 +123,23 @@ int _start(int argc, char **argv)
          * Detected BIOS version of CDVDMAN
          * Do simple hooks and stay resident
          */
+        void *def_sceCdGetDiskType;
+
         def_sceCdRead = ioplib_hookExportEntry(lib, 6, hook_sceCdRead);
-        ioplib_hookExportEntry(lib, 12, hook_sceCdGetDiskType);
+        def_sceCdGetDiskType = ioplib_hookExportEntry(lib, 12, hook_sceCdGetDiskType);
         ioplib_relinkExports(lib);
 
-        for (memAddr = 0x0; memAddr < (u32 *)0x1ffffc; memAddr++) {
+        // CDVDMAN's own file system calls sceCdGetDiskType directly, not
+        // through its export table: it would see a DVD-Video disc, and refuse
+        // to open files. Make the function itself jump to the hook.
+        if (def_sceCdGetDiskType != NULL) {
+            ((u32 *)def_sceCdGetDiskType)[0] = 0x08000000 | (((u32)hook_sceCdGetDiskType >> 2) & 0x03FFFFFF);
+            ((u32 *)def_sceCdGetDiskType)[1] = 0; // nop
+        }
+
+        // Not from address 0: reading through a null pointer is undefined, and
+        // the compiler would drop the code that does.
+        for (memAddr = (u32 *)0x4; memAddr < (u32 *)0x1ffffc; memAddr++) {
             if (is_jmp(memAddr, def_sceCdRead))
                 set_jmp(memAddr, hook_sceCdRead);
         }
@@ -171,7 +183,8 @@ int _start(int argc, char **argv)
         // Scanning entire IOP memory for direct uses of functions and values
         //(not using cdvdman's and cdvdfsv's exports). Make sure we're not
         // patching ourselves. This should be rewritten to something more extendable
-        for (memAddr = 0x0; memAddr < (u32 *)0x1ffffc; memAddr++) {
+        // Not from address 0, see above
+        for (memAddr = (u32 *)0x4; memAddr < (u32 *)0x1ffffc; memAddr++) {
             if (is_jmp(memAddr, *def_sceCdRead0))
                 set_jmp(memAddr, hook_sceCdRead0);
             else if (is_jmp(memAddr, *def_sceCdCallback))

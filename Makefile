@@ -10,7 +10,7 @@ PS2MAX_IRX    ?= $(PS2MAX_PS2DEV)/ps2sdk/iop/irx
 all: iop ee
 
 # The IOP modules, with LLVM (iop/Rules.make): $(OUT)/irx/*.irx
-IOP_MODULES = atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemod fhi_bd gapfill hdlfs \
+IOP_MODULES = allowdvdv atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_esr2 fakemod fhi_bd gapfill hdlfs \
               imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap udpbd usbd_null
 IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
 
@@ -61,6 +61,7 @@ clean:
 copy:
 	rm -rf ee/loader/modules
 	mkdir -p ee/loader/modules
+	cp $(OUT)/irx/allowdvdv.irx          ee/loader/modules
 	cp $(OUT)/irx/atad_emu.irx           ee/loader/modules
 	cp $(OUT)/irx/bdfs.irx                   ee/loader/modules
 	cp $(OUT)/irx/cdvdfsv.irx             ee/loader/modules
