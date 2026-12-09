@@ -37,8 +37,25 @@ static void cdvdman_trimspaces(char *str)
     }
 }
 
+static const char* cdvdman_getfilename(const char *filepath)
+{
+    const char* filename;
+
+    filename = strrchr(filepath, '\\');
+    if (filename != NULL) {
+        return filename + 1;
+    }
+
+    filename = strrchr(filepath, '/');
+    if (filename != NULL) {
+        return filename + 1;
+    }
+
+    return filepath;
+}
+
 //-------------------------------------------------------------------------
-static struct dirTocEntry *cdvdman_locatefile(char *name, u32 tocLBA, int tocLength, int layer)
+static struct dirTocEntry *cdvdman_locatefile(const char *name, u32 tocLBA, int tocLength, int layer)
 {
     char cdvdman_dirname[32]; /* Like below, but follow the original SCE limitation of 32-characters.
                         Some games specify filenames like "\\FILEFILE.EXT;1", which result in a length longer than just 14.
@@ -46,7 +63,7 @@ static struct dirTocEntry *cdvdman_locatefile(char *name, u32 tocLBA, int tocLen
     char cdvdman_curdir[15];  /* Maximum 14 characters: the filename (8) + '.' + extension (3) + ';' + '1'.
                         Unlike the SCE original which used a 32-character buffer,
                         we'll assume that ISO9660 disc images are all _strictly_ compliant with ISO9660 level 1.	*/
-    char *p = (char *)name;
+    const char *p = (char *)name;
     char *slash;
     int r, len, filename_len;
     int tocPos;
@@ -173,6 +190,14 @@ static int cdvdman_findfile(sceCdlFILE *pcdfile, const char *name, int layer)
     }
 
     tocEntryPointer = cdvdman_locatefile(cdvdman_filepath, pLayerInfo->rootDirtocLBA, pLayerInfo->rootDirtocLength, layer);
+    if ((tocEntryPointer == NULL) && (layer != 0)) {
+        // Fallback to base name file search for DVD9 (Fixes BESLES-52325)
+	const char *base = cdvdman_getfilename(cdvdman_filepath);
+	 M_DEBUG("%s: basename fallback \"%s\" -> \"%s\" (layer %d)\n",
+                __FUNCTION__, cdvdman_filepath, base, layer);
+        tocEntryPointer = cdvdman_locatefile(base, pLayerInfo->rootDirtocLBA, pLayerInfo->rootDirtocLength, layer);
+    }
+
     if (tocEntryPointer == NULL) {
         return 0;
     }
@@ -226,7 +251,7 @@ static void cdvdman_searchfile_init(void)
             sceCdSync(0);
             tocEntryPointer = (struct dirTocEntry *)&cdvdman_buf[0x9c];
             layer_info[1].rootDirtocLBA = layer1_start + tocEntryPointer->fileLBA;
-            layer_info[1].rootDirtocLength = tocEntryPointer->fileSize;
+            layer_info[1].rootDirtocLength = tocEntryPointer->fileSize ? tocEntryPointer->fileSize : 2048;
         } else {
             // A single layer disc: SCE CDVDMAN reads "layer 1" from the
             // layer 1 start that the drive reports, 0, so cdrom1: finds the
