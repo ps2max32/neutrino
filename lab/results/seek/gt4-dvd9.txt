@@ -1,0 +1,217 @@
+cdseek: start: ready 2, I_STAT 00000000 I_MASK 0003280d, N cmd 06 N stat 4e err 00 intr 00 status 0a type 14 S cmd 1a S stat 40
+cdseek: certify 2 0 E C: result 1, out 00
+cdseek: after certify: ready 2, I_STAT 00000000 I_MASK 0003280d, N cmd 06 N stat 4e err 00 intr 00 status 0a type 14 S cmd 1a S stat 40
+cdseek: after 5 s: ready 2, I_STAT 00000000 I_MASK 0003280d, N cmd 06 N stat 4e err 00 intr 00 status 0a type 14 S cmd 1a S stat 40
+cdseek: disk type 14 (DVD), volume 1622400 sectors, layer1 start 0 size 0
+cdseek: spin-up: after stop, read 1 at 811200: 1565253 us
+cdseek: spin-up: after stop, read 1 at 811200: 1215 us
+cdseek: spin-up: after standby, read 1 at 405600: 219274 us
+cdseek: speed max lsn 0 (+0): 987 us/sector, 2027 KiB/s
+cdseek: speed max lsn 162240 (+162240): 820 us/sector, 2443 KiB/s
+cdseek: speed max lsn 324480 (+324480): 731 us/sector, 2737 KiB/s
+cdseek: speed max lsn 486720 (+486720): 672 us/sector, 2976 KiB/s
+cdseek: speed max lsn 648960 (+648960): 621 us/sector, 3220 KiB/s
+cdseek: speed max lsn 811200 (+811200): 578 us/sector, 3459 KiB/s
+cdseek: speed max lsn 973440 (+973440): 538 us/sector, 3723 KiB/s
+cdseek: speed max lsn 1135680 (+1135680): 503 us/sector, 3968 KiB/s
+cdseek: speed max lsn 1297920 (+1297920): 475 us/sector, 4213 KiB/s
+cdseek: speed max lsn 1460160 (+1460160): 450 us/sector, 4452 KiB/s
+cdseek: speed max lsn 1621700 (+1621700): 858 us/sector, 2332 KiB/s
+cdseek: speed nom lsn 0 (+0): 1009 us/sector, 1984 KiB/s
+cdseek: speed nom lsn 162240 (+162240): 825 us/sector, 2426 KiB/s
+cdseek: speed nom lsn 324480 (+324480): 731 us/sector, 2737 KiB/s
+cdseek: speed nom lsn 486720 (+486720): 675 us/sector, 2959 KiB/s
+cdseek: speed nom lsn 648960 (+648960): 621 us/sector, 3220 KiB/s
+cdseek: speed nom lsn 811200 (+811200): 579 us/sector, 3459 KiB/s
+cdseek: speed nom lsn 973440 (+973440): 540 us/sector, 3710 KiB/s
+cdseek: speed nom lsn 1135680 (+1135680): 505 us/sector, 3968 KiB/s
+cdseek: speed nom lsn 1297920 (+1297920): 478 us/sector, 4196 KiB/s
+cdseek: speed nom lsn 1460160 (+1460160): 449 us/sector, 4452 KiB/s
+cdseek: speed nom lsn 1621700 (+1621700): 813 us/sector, 2461 KiB/s
+cdseek: seek from 81120 +0: min 1192 avg 1199 max 1213 us
+cdseek: seek from 81120 +1: min 908 avg 1152 max 1214 us
+cdseek: seek from 81120 +2: min 1191 avg 1203 max 1214 us
+cdseek: seek from 81120 +4: min 1191 avg 1197 max 1210 us
+cdseek: seek from 81120 +8: min 1192 avg 1204 max 1213 us
+cdseek: seek from 81120 +12: min 910 avg 1155 max 1214 us
+cdseek: seek from 81120 +16: min 1200 avg 7205 max 12729 us
+cdseek: seek from 81120 +24: min 7248 avg 10097 max 13913 us
+cdseek: seek from 81120 +32: min 51979 avg 70042 max 75213 us
+cdseek: seek from 81120 +48: min 56075 avg 61392 max 65594 us
+cdseek: seek from 81120 +64: min 51740 avg 56373 max 72092 us
+cdseek: seek from 81120 +128: min 58612 avg 68385 max 78886 us
+cdseek: seek from 81120 +256: min 62282 avg 66231 max 71040 us
+cdseek: seek from 81120 +512: min 64529 avg 73842 max 87223 us
+cdseek: seek from 81120 +1024: min 62640 avg 78973 max 83207 us
+cdseek: seek from 81120 +2048: min 71776 avg 88527 max 95179 us
+cdseek: seek from 81120 +4096: min 84472 avg 95844 max 112989 us
+cdseek: seek from 81120 +8192: min 113890 avg 116966 max 120527 us
+cdseek: seek from 81120 +12000: min 111025 avg 128951 max 136464 us
+cdseek: seek from 81120 +16384: min 102124 avg 120557 max 132488 us
+cdseek: seek from 81120 +32768: min 106350 avg 124914 max 141758 us
+cdseek: seek from 81120 +65536: min 138198 avg 151758 max 170660 us
+cdseek: seek from 81120 +131072: min 121462 avg 144861 max 167657 us
+cdseek: seek from 81120 +262144: min 156488 avg 174180 max 185986 us
+cdseek: seek from 81120 +524288: min 187816 avg 195028 max 220203 us
+cdseek: seek from 81120 +1048576: min 247639 avg 278970 max 306329 us
+cdseek: seek from 81120 -1: min 67922 avg 86649 max 97860 us
+cdseek: seek from 81120 -2: min 66943 avg 82996 max 89737 us
+cdseek: seek from 81120 -4: min 62636 avg 76646 max 81467 us
+cdseek: seek from 81120 -8: min 60513 avg 76706 max 83992 us
+cdseek: seek from 81120 -12: min 60618 avg 76902 max 83290 us
+cdseek: seek from 81120 -16: min 60749 avg 76510 max 84186 us
+cdseek: seek from 81120 -24: min 64587 avg 68245 max 71433 us
+cdseek: seek from 81120 -32: min 67269 avg 78774 max 89113 us
+cdseek: seek from 81120 -48: min 73080 avg 77310 max 82322 us
+cdseek: seek from 81120 -64: min 86053 avg 88777 max 93535 us
+cdseek: seek from 81120 -128: min 58742 avg 70500 max 81243 us
+cdseek: seek from 81120 -256: min 69775 avg 73588 max 77322 us
+cdseek: seek from 81120 -512: min 72619 avg 76732 max 80848 us
+cdseek: seek from 81120 -1024: min 59512 avg 75211 max 87187 us
+cdseek: seek from 81120 -2048: min 69791 avg 79199 max 100349 us
+cdseek: seek from 81120 -4096: min 90556 avg 93812 max 97001 us
+cdseek: seek from 81120 -8192: min 94532 avg 108543 max 128632 us
+cdseek: seek from 81120 -12000: min 117579 avg 121931 max 124547 us
+cdseek: seek from 81120 -16384: min 97494 avg 125508 max 144159 us
+cdseek: seek from 81120 -32768: min 118425 avg 144157 max 155771 us
+cdseek: seek from 81120 -65536: min 112757 avg 144019 max 165373 us
+cdseek: seek from 811200 +0: min 1194 avg 1198 max 1204 us
+cdseek: seek from 811200 +1: min 912 avg 1149 max 1200 us
+cdseek: seek from 811200 +2: min 1035 avg 1173 max 1209 us
+cdseek: seek from 811200 +4: min 913 avg 1154 max 1206 us
+cdseek: seek from 811200 +8: min 1197 avg 1204 max 1219 us
+cdseek: seek from 811200 +12: min 1192 avg 1200 max 1213 us
+cdseek: seek from 811200 +16: min 1201 avg 3663 max 7552 us
+cdseek: seek from 811200 +24: min 1193 avg 5009 max 9289 us
+cdseek: seek from 811200 +32: min 8139 avg 34999 max 44718 us
+cdseek: seek from 811200 +48: min 45368 avg 49922 max 53947 us
+cdseek: seek from 811200 +64: min 35710 avg 49950 max 58074 us
+cdseek: seek from 811200 +128: min 39304 avg 42397 max 47974 us
+cdseek: seek from 811200 +256: min 61175 avg 65223 max 69949 us
+cdseek: seek from 811200 +512: min 52500 avg 57016 max 62074 us
+cdseek: seek from 811200 +1024: min 62560 avg 70286 max 91513 us
+cdseek: seek from 811200 +2048: min 59137 avg 62681 max 65953 us
+cdseek: seek from 811200 +4096: min 65423 avg 74361 max 92390 us
+cdseek: seek from 811200 +8192: min 67558 avg 82948 max 90109 us
+cdseek: seek from 811200 +12000: min 88773 avg 93783 max 98796 us
+cdseek: seek from 811200 +16384: min 86185 avg 101726 max 119390 us
+cdseek: seek from 811200 +32768: min 93172 avg 105782 max 117502 us
+cdseek: seek from 811200 +65536: min 100376 avg 122103 max 134758 us
+cdseek: seek from 811200 +131072: min 116249 avg 137911 max 170144 us
+cdseek: seek from 811200 +262144: min 134646 avg 158740 max 183601 us
+cdseek: seek from 811200 +524288: min 161737 avg 197970 max 271382 us
+cdseek: seek from 811200 -1: min 44820 avg 60499 max 67615 us
+cdseek: seek from 811200 -2: min 42981 avg 59408 max 66805 us
+cdseek: seek from 811200 -4: min 42931 avg 58175 max 64712 us
+cdseek: seek from 811200 -8: min 42906 avg 60217 max 65939 us
+cdseek: seek from 811200 -12: min 41070 avg 52717 max 65690 us
+cdseek: seek from 811200 -16: min 43093 avg 59752 max 66879 us
+cdseek: seek from 811200 -24: min 50894 avg 55693 max 59669 us
+cdseek: seek from 811200 -32: min 51784 avg 55883 max 59720 us
+cdseek: seek from 811200 -48: min 44060 avg 51673 max 68908 us
+cdseek: seek from 811200 -64: min 58235 avg 63008 max 67388 us
+cdseek: seek from 811200 -128: min 51586 avg 59573 max 72674 us
+cdseek: seek from 811200 -256: min 52501 avg 56454 max 60505 us
+cdseek: seek from 811200 -512: min 40950 avg 55308 max 64133 us
+cdseek: seek from 811200 -1024: min 50139 avg 59523 max 81812 us
+cdseek: seek from 811200 -2048: min 58961 avg 62348 max 66488 us
+cdseek: seek from 811200 -4096: min 70784 avg 74826 max 79465 us
+cdseek: seek from 811200 -8192: min 65835 avg 70669 max 74901 us
+cdseek: seek from 811200 -12000: min 68968 avg 73032 max 77452 us
+cdseek: seek from 811200 -16384: min 78229 avg 94477 max 103524 us
+cdseek: seek from 811200 -32768: min 71307 avg 92448 max 114583 us
+cdseek: seek from 811200 -65536: min 111696 avg 117715 max 134642 us
+cdseek: seek from 811200 -131072: min 128457 avg 150740 max 161942 us
+cdseek: seek from 811200 -262144: min 163528 avg 175986 max 199275 us
+cdseek: seek from 811200 -524288: min 181325 avg 203567 max 215700 us
+cdseek: seek from 1541280 +0: min 1193 avg 1200 max 1218 us
+cdseek: seek from 1541280 +1: min 1195 avg 1201 max 1214 us
+cdseek: seek from 1541280 +2: min 1184 avg 1199 max 1212 us
+cdseek: seek from 1541280 +4: min 910 avg 1157 max 1213 us
+cdseek: seek from 1541280 +8: min 1190 avg 1197 max 1214 us
+cdseek: seek from 1541280 +12: min 1192 avg 1198 max 1212 us
+cdseek: seek from 1541280 +16: min 1192 avg 1493 max 2943 us
+cdseek: seek from 1541280 +24: min 1198 avg 3898 max 7255 us
+cdseek: seek from 1541280 +32: min 33755 avg 35712 max 39350 us
+cdseek: seek from 1541280 +48: min 37287 avg 41439 max 45586 us
+cdseek: seek from 1541280 +64: min 45638 avg 48736 max 52642 us
+cdseek: seek from 1541280 +128: min 30988 avg 46919 max 53226 us
+cdseek: seek from 1541280 +256: min 34877 avg 49971 max 60032 us
+cdseek: seek from 1541280 +512: min 39896 avg 45594 max 49802 us
+cdseek: seek from 1541280 +1024: min 43456 avg 47126 max 50384 us
+cdseek: seek from 1541280 +2048: min 44173 avg 51364 max 69842 us
+cdseek: seek from 1541280 +4096: min 44169 avg 58663 max 72500 us
+cdseek: seek from 1541280 +8192: min 52514 avg 74473 max 121050 us
+cdseek: seek from 1541280 +12000: min 66105 avg 74633 max 98102 us
+cdseek: seek from 1541280 +16384: min 66063 avg 79134 max 92082 us
+cdseek: seek from 1541280 +32768: min 58607 avg 85547 max 115943 us
+cdseek: seek from 1541280 +65536: min 78201 avg 88022 max 109531 us
+cdseek: seek from 1541280 -1: min 33322 avg 37256 max 42435 us
+cdseek: seek from 1541280 -2: min 32613 avg 36925 max 42486 us
+cdseek: seek from 1541280 -4: min 32860 avg 38145 max 42405 us
+cdseek: seek from 1541280 -8: min 33545 avg 38919 max 42473 us
+cdseek: seek from 1541280 -12: min 35123 avg 37833 max 42455 us
+cdseek: seek from 1541280 -16: min 34838 avg 37601 max 42492 us
+cdseek: seek from 1541280 -24: min 35688 avg 51241 max 58078 us
+cdseek: seek from 1541280 -32: min 35686 avg 50705 max 55007 us
+cdseek: seek from 1541280 -48: min 43826 avg 48618 max 53321 us
+cdseek: seek from 1541280 -64: min 36689 avg 43661 max 60944 us
+cdseek: seek from 1541280 -128: min 38799 avg 44588 max 61933 us
+cdseek: seek from 1541280 -256: min 32685 avg 49875 max 59656 us
+cdseek: seek from 1541280 -512: min 41261 avg 44694 max 49157 us
+cdseek: seek from 1541280 -1024: min 40331 avg 43761 max 48473 us
+cdseek: seek from 1541280 -2048: min 38451 avg 45305 max 48901 us
+cdseek: seek from 1541280 -4096: min 44134 avg 57582 max 65627 us
+cdseek: seek from 1541280 -8192: min 55028 avg 58667 max 65392 us
+cdseek: seek from 1541280 -12000: min 52382 avg 63481 max 79683 us
+cdseek: seek from 1541280 -16384: min 62554 avg 78007 max 88374 us
+cdseek: seek from 1541280 -32768: min 84414 avg 95110 max 133689 us
+cdseek: seek from 1541280 -65536: min 75609 avg 103641 max 131525 us
+cdseek: seek from 1541280 -131072: min 107858 avg 126544 max 155797 us
+cdseek: seek from 1541280 -262144: min 130879 avg 149579 max 163336 us
+cdseek: seek from 1541280 -524288: min 158757 avg 173011 max 187953 us
+cdseek: seek from 1541280 -1048576: min 215676 avg 236299 max 256098 us
+cdseek: read-ahead: wait 0 ms, next 16 sectors: min 9348 avg 9885 us
+cdseek: read-ahead: wait 1 ms, next 16 sectors: min 8484 avg 8625 us
+cdseek: read-ahead: wait 2 ms, next 16 sectors: min 7313 avg 7393 us
+cdseek: read-ahead: wait 5 ms, next 16 sectors: min 4158 avg 4241 us
+cdseek: read-ahead: wait 10 ms, next 16 sectors: min 1860 avg 1935 us
+cdseek: read-ahead: wait 20 ms, next 16 sectors: min 1861 avg 1862 us
+cdseek: read-ahead: wait 50 ms, next 16 sectors: min 1854 avg 1875 us
+cdseek: read-ahead: wait 100 ms, next 16 sectors: min 1850 avg 1855 us
+cdseek: read-ahead: wait 300 ms, next 16 sectors: min 1861 avg 1868 us
+cdseek: read-ahead: wait 0 ms, next 64 sectors: min 37243 avg 37379 us
+cdseek: read-ahead: wait 1 ms, next 64 sectors: min 36408 avg 36533 us
+cdseek: read-ahead: wait 2 ms, next 64 sectors: min 34921 avg 35149 us
+cdseek: read-ahead: wait 5 ms, next 64 sectors: min 32021 avg 32469 us
+cdseek: read-ahead: wait 10 ms, next 64 sectors: min 26788 avg 27016 us
+cdseek: read-ahead: wait 20 ms, next 64 sectors: min 69266 avg 69547 us
+cdseek: read-ahead: wait 50 ms, next 64 sectors: min 38694 avg 39556 us
+cdseek: read-ahead: wait 100 ms, next 64 sectors: min 40272 avg 40789 us
+cdseek: read-ahead: wait 300 ms, next 64 sectors: min 47223 avg 48678 us
+cdseek: skip: wait 1 ms, skip 0: min 1186 avg 1196 us
+cdseek: skip: wait 1 ms, skip 4: min 1186 avg 1193 us
+cdseek: skip: wait 1 ms, skip 8: min 1196 avg 1206 us
+cdseek: skip: wait 1 ms, skip 12: min 1186 avg 1192 us
+cdseek: skip: wait 1 ms, skip 15: min 7807 avg 8023 us
+cdseek: skip: wait 1 ms, skip 16: min 7800 avg 7815 us
+cdseek: skip: wait 1 ms, skip 17: min 7824 avg 7899 us
+cdseek: skip: wait 1 ms, skip 20: min 7802 avg 7965 us
+cdseek: skip: wait 1 ms, skip 24: min 7826 avg 7921 us
+cdseek: skip: wait 1 ms, skip 32: min 42811 avg 43057 us
+cdseek: skip: wait 1 ms, skip 48: min 52179 avg 52269 us
+cdseek: skip: wait 1 ms, skip 64: min 34779 avg 35024 us
+cdseek: skip: wait 30 ms, skip 0: min 1193 avg 1200 us
+cdseek: skip: wait 30 ms, skip 4: min 919 avg 1133 us
+cdseek: skip: wait 30 ms, skip 8: min 1196 avg 1199 us
+cdseek: skip: wait 30 ms, skip 12: min 1197 avg 1200 us
+cdseek: skip: wait 30 ms, skip 15: min 1195 avg 1208 us
+cdseek: skip: wait 30 ms, skip 16: min 1114 avg 1179 us
+cdseek: skip: wait 30 ms, skip 17: min 1196 avg 1201 us
+cdseek: skip: wait 30 ms, skip 20: min 1192 avg 1207 us
+cdseek: skip: wait 30 ms, skip 24: min 1200 avg 1202 us
+cdseek: skip: wait 30 ms, skip 32: min 1191 avg 1192 us
+cdseek: skip: wait 30 ms, skip 48: min 48970 avg 49380 us
+cdseek: skip: wait 30 ms, skip 64: min 57404 avg 58209 us
+cdseek: layers: single layer
+cdseek: end, 0 read errors, 166 s

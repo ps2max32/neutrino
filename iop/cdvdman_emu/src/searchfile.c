@@ -9,6 +9,21 @@
 
 static int cdvdman_searchfilesema;
 static u8 cdvdman_buf[2048];
+// The sector in cdvdman_buf, as SCE CDVDMAN keeps its current directory
+// sector: a search in the same directory does not read the disc (~0: none)
+static u32 cdvdman_buf_lsn = ~0u;
+
+static void cdvdman_buf_read(u32 lsn)
+{
+    if (lsn == cdvdman_buf_lsn)
+        return;
+    cdvdman_buf_lsn = ~0u;
+    while (sceCdRead_internal(lsn, 1, cdvdman_buf, NULL, ECS_SEARCHFILE) == 0)
+        DelayThread(10000);
+    sceCdSync(0);
+    if (sceCdGetError() == SCECdErNO)
+        cdvdman_buf_lsn = lsn;
+}
 static int initialized = 0;
 
 typedef struct
@@ -95,9 +110,7 @@ lbl_startlocate:
     }
 
     while (tocLength > 0) {
-        while (sceCdRead_internal(tocLBA, 1, cdvdman_buf, NULL, ECS_SEARCHFILE) == 0)
-            DelayThread(10000);
-        sceCdSync(0);
+        cdvdman_buf_read(tocLBA);
         //M_DEBUG("%s tocLBA read done\n", __FUNCTION__);
 
         tocLength -= 2048;
@@ -207,9 +220,7 @@ static void cdvdman_searchfile_init(void)
     cdvdman_searchfilesema = CreateSema(&smp);
 
     // Read the volume descriptor
-    while (sceCdRead_internal(16, 1, cdvdman_buf, NULL, ECS_SEARCHFILE) == 0)
-        DelayThread(10000);
-    sceCdSync(0);
+    cdvdman_buf_read(16);
 
     struct dirTocEntry *tocEntryPointer = (struct dirTocEntry *)&cdvdman_buf[0x9c];
     layer_info[0].rootDirtocLBA = tocEntryPointer->fileLBA;
@@ -221,9 +232,7 @@ static void cdvdman_searchfile_init(void)
         unsigned int layer1_start;
         sceCdReadDvdDualInfo(&on_dual, &layer1_start);
         if (on_dual) {
-            while (sceCdRead_internal(layer1_start + 16, 1, cdvdman_buf, NULL, ECS_SEARCHFILE) == 0)
-                DelayThread(10000);
-            sceCdSync(0);
+            cdvdman_buf_read(layer1_start + 16);
             tocEntryPointer = (struct dirTocEntry *)&cdvdman_buf[0x9c];
             layer_info[1].rootDirtocLBA = layer1_start + tocEntryPointer->fileLBA;
             layer_info[1].rootDirtocLength = tocEntryPointer->fileSize;
