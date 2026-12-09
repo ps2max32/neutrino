@@ -12,6 +12,7 @@
 
 #include "udprdma.h"
 #include "ministack_udp.h"
+#include "ministack_arp.h"
 #include "smap.h"
 #include "main.h"
 #include "mprintf.h"
@@ -142,6 +143,10 @@ static int _ist(udp_socket_t *udp_socket, void *arg, const uint8_t *hdr, uint16_
                                      disc_pkt->ip.addr_src.addr[2],
                                      disc_pkt->ip.addr_src.addr[3]);
                 s->port = ntohs(disc_pkt->udp.port_src);
+                /* Send to the MAC address the INFORM came from: the server's,
+                 * or the router's when the server is on another network
+                 * (ARP for the server's address would get no answer there) */
+                arp_add_entry(s->peer_ip, disc_pkt->eth.addr_src);
                 SetEventFlag(s->event_flag, EF_RX_INFO);
             }
             break;

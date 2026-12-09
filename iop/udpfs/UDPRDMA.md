@@ -122,7 +122,8 @@ The app header is delivered to the receiver via PIO (register reads) into a sepa
 
 1. Client broadcasts DISCOVERY with desired service_id
 2. Server responds with INFORM if it provides that service
-3. Client extracts server IP from INFORM packet
+3. Client extracts server IP from INFORM packet, and sends to the MAC address the INFORM came from
+   (the server's, or a router's when the server is on another network)
 4. Connection established
 
 ```
