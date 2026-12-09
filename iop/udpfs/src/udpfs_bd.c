@@ -99,7 +99,7 @@ int udpfs_bd_init(void)
     M_DEBUG("UDPFS BD over UDPRDMA\n");
 
     /* Initialize core UDPFS */
-    ret = udpfs_core_init();
+    ret = udpfs_core_init(0);
     if (ret < 0) {
         return -1;
     }
