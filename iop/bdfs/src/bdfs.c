@@ -14,6 +14,9 @@ IRX_ID(MODNAME, 1, 1);
 uint64_t file_offset = 0;
 uint64_t file_size = 0;
 struct block_device *bd = NULL;
+// Bounce buffer for partial sectors: up to 4096 byte sectors (2048 for an
+// optical drive over UDPBD)
+static u8 sector_buffer[4096];
 
 int bdfs_init(iomanX_iop_device_t *d)
 {
@@ -53,8 +56,12 @@ int bdfs_open(iomanX_iop_file_t *f, const char *name, int mode, int unk)
         sprintf(bdname, "%s%dp%d", pbd[i]->name, pbd[i]->devNr, pbd[i]->parNr);
         M_DEBUG("- BD[%d] = %s\n", i, bdname);
         if (strcmp(bdname, name) == 0) {
+            if (pbd[i]->sectorSize > sizeof(sector_buffer)) {
+                M_DEBUG("- sector size %u not supported\n", pbd[i]->sectorSize);
+                return -EIO;
+            }
             bd = pbd[i];
-            file_size = pbd[i]->sectorCount * 512;
+            file_size = (uint64_t)pbd[i]->sectorCount * pbd[i]->sectorSize;
             return 1; // the 1 and only file descriptor, for now...
         }
     }
@@ -67,23 +74,23 @@ int bdfs_close(iomanX_iop_file_t *f)
     return 0;
 }
 
-u8 sector_buffer[512];
 int bdfs_read(iomanX_iop_file_t *f, void *buffer, int size)
 {
     M_DEBUG("%s(0x%x, %d)\n", __FUNCTION__, buffer, size);
 
     int size_left = size;
     while (size_left > 0) {
-        unsigned int file_sector = file_offset / 512;
-        unsigned int file_sector_offset = file_offset & 511;
+        unsigned int sector_size = bd->sectorSize;
+        unsigned int file_sector = file_offset / sector_size;
+        unsigned int file_sector_offset = file_offset % sector_size;
         int size_read = size_left;
 
-        if (size_read > (512 - file_sector_offset))
-            size_read = 512 - file_sector_offset;
+        if (size_read > (sector_size - file_sector_offset))
+            size_read = sector_size - file_sector_offset;
 
         M_DEBUG("reading %d bytes from lba %d, offset %d\n", size_read, file_sector, file_sector_offset);
 
-        if (size_read == 512) {
+        if (size_read == sector_size) {
             // Read whole sector
             if (bd->read(bd, file_sector, buffer, 1) != 1)
                 return -EIO;
