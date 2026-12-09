@@ -9,7 +9,11 @@
 #include "ministack_udp.h"
 #include "main.h"
 
-#define UDPBD_MAX_RETRIES         4
+/* Tries of a read before it fails. The wait before a retry grows by
+ * UDPBD_RETRY_DELAY_US each time: together about 7s for the server to come
+ * back (a link that came up again, a server that had to find the PS2 again) */
+#define UDPBD_MAX_RETRIES         8
+#define UDPBD_RETRY_DELAY_US      (250 * 1000)
 
 
 struct SUDPBDv2_Header_Padded32 {
@@ -166,14 +170,17 @@ static int udpbd_read(struct block_device *bd, uint64_t sector, void *buffer, ui
         {
             if (_udpbd_read(bd, sector, buffer, count_block) == count_block)
                 break;
-            DelayThread(1000);
+            M_PRINTF("%s: sector %u: no answer, try %d\n", __func__, (uint32_t)sector, retries + 1);
+            DelayThread(1000 + retries * UDPBD_RETRY_DELAY_US);
         }
 
         if (retries == UDPBD_MAX_RETRIES)
         {
-            M_DEBUG("%s: too many errors, disconnecting\n", __func__);
-            bdm_disconnect_bd(&g_udpbd);
-            bdm_connected = 0;
+            /* A read error, as a drive reports one; the device stays, so the
+             * next read can work again. (A disconnect from here would also
+             * wait forever on the semaphore that fhi_bd holds during this
+             * read.) */
+            M_PRINTF("%s: sector %u: read failed\n", __func__, (uint32_t)sector);
             return -EIO;
         }
 
