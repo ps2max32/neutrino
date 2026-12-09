@@ -113,6 +113,31 @@ static struct FakeModule *checkFakemodById(int id, struct FakeModule *fakemod_li
 }
 
 //--------------------------------------------------------------
+// Some games pass arguments whose last string is not terminated within
+// arg_len (SOCOM II passes "-o\01\0-n\03" for HDD.IRX: arg_len 9). MODLOAD
+// copies only arg_len bytes, so the module reads that string on into
+// whatever is on MODLOAD's stack, and what it gets depends on the code that
+// ran there before. Such arguments are passed with their terminating zero.
+#define ARGS_MAX 256
+static inline int args_unterminated(int arg_len, const char *args)
+{
+    return arg_len > 0 && arg_len < ARGS_MAX && args[arg_len - 1] != '\0';
+}
+
+// Separate, so that the buffer is only on the stack when it is needed
+static __attribute__((noinline)) int start_terminated(int id, char *name, int arg_len, char *args, int *modres)
+{
+    char buf[ARGS_MAX];
+
+    memcpy(buf, args, arg_len);
+    buf[arg_len] = '\0';
+    M_DEBUG("- argument not terminated, passing %d bytes\n", arg_len + 1);
+    if (id < 0)
+        return org_LoadStartModule(name, arg_len + 1, buf, modres);
+    return org_StartModule(id, name, arg_len + 1, buf, modres);
+}
+
+//--------------------------------------------------------------
 static int Hook_LoadStartModule(char *modpath, int arg_len, char *args, int *modres)
 {
     struct FakeModule *mod;
@@ -139,6 +164,8 @@ static int Hook_LoadStartModule(char *modpath, int arg_len, char *args, int *mod
         return rv;
     }
 
+    if (args_unterminated(arg_len, args))
+        return start_terminated(-1, modpath, arg_len, args, modres);
     return org_LoadStartModule(modpath, arg_len, args, modres);
 }
 
@@ -168,6 +195,8 @@ static int Hook_StartModule(int id, char *modname, int arg_len, char *args, int 
         return rv;
     }
 
+    if (args_unterminated(arg_len, args))
+        return start_terminated(id, modname, arg_len, args, modres);
     return org_StartModule(id, modname, arg_len, args, modres);
 }
 
