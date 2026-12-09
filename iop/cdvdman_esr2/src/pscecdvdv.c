@@ -123,9 +123,19 @@ int _start(int argc, char **argv)
          * Detected BIOS version of CDVDMAN
          * Do simple hooks and stay resident
          */
+        void *def_sceCdGetDiskType;
+
         def_sceCdRead = ioplib_hookExportEntry(lib, 6, hook_sceCdRead);
-        ioplib_hookExportEntry(lib, 12, hook_sceCdGetDiskType);
+        def_sceCdGetDiskType = ioplib_hookExportEntry(lib, 12, hook_sceCdGetDiskType);
         ioplib_relinkExports(lib);
+
+        // CDVDMAN's own file system calls sceCdGetDiskType directly, not
+        // through its export table: it would see a DVD-Video disc, and refuse
+        // to open files. Make the function itself jump to the hook.
+        if (def_sceCdGetDiskType != NULL) {
+            ((u32 *)def_sceCdGetDiskType)[0] = 0x08000000 | (((u32)hook_sceCdGetDiskType >> 2) & 0x03FFFFFF);
+            ((u32 *)def_sceCdGetDiskType)[1] = 0; // nop
+        }
 
         // Not from address 0: reading through a null pointer is undefined, and
         // the compiler would drop the code that does.
