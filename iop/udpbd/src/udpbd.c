@@ -90,6 +90,11 @@ static int _udpbd_read(struct block_device *bd, uint64_t sector, void *buffer, u
     g_buffer_act    = buffer;
     g_read_size     = count * g_udpbd.sectorSize;
     g_read_cmdpkt   = 1; // First reply packet should be cmdpkt==1
+    g_errno         = 0;
+
+    // A reply that came in just after the previous try's timeout can have
+    // left its bit set: that must not end this read
+    ClearEventFlag(g_ev_done, 0);
 
     udp_packet_init((udp_packet_t *)&pkt, IP_ADDR(255,255,255,255), UDPBD_SERVER_PORT);
     pkt.rw.hdr.cmd    = UDPBD_CMD_READ;
@@ -208,6 +213,8 @@ static int udpbd_write(struct block_device *bd, uint64_t sector, const void *buf
         count = bd->sectorCount - sector;
 
     g_cmdid = (g_cmdid + 1) & 0x7;
+    g_errno = 0;
+    ClearEventFlag(g_ev_done, 0);
 
     // Send write command
     {
