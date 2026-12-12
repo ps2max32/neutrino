@@ -1,5 +1,5 @@
 EE_BIN    = cdvd.elf
-EE_OBJS   = main.o
+EE_OBJS   = main.o stspec.o
 EE_LIBS   = -ldebug -lpatches -lxcdvd -liopreboot
 EE_CFLAGS += -Wall -Werror
 

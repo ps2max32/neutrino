@@ -54,7 +54,10 @@ DISABLE_PATCHED_FUNCTIONS();
 #define RUN_CONCURRENT 0  // second sceCdRead while busy
 #define RUN_SPEED      0  // read throughput: sceCdRead / fioRead / sceCdStRead
 #define RUN_STREAM     0  // parameterized sceCdSt* sweep (mirrors IOP_RUN_STREAM)
-#define RUN_IOP_MODULE 1  // load and run CDVD.IRX (IOP-side CB_FUNCS = ECS_EXTERNAL)
+#define RUN_IOP_MODULE 0  // load and run CDVD.IRX (IOP-side CB_FUNCS = ECS_EXTERNAL)
+#define RUN_ST_SPEC    1  // STREAMING.md conformance tests (STSPEC.IRX + EE stream RPC)
+
+void section_st_spec(u32 lsn);
 
 //--------------------------------------------------------------
 // Classification helpers — compare measured values against the reference table
@@ -836,10 +839,19 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
 
     sceCdlFILE fp;
     memset(&fp, 0, sizeof(fp));
+    static u32 known_lsn; // TEST.BIN's LSN from an earlier version
     if (!section_setup(&fp)) {
+#if RUN_ST_SPEC
+        // sceCdSearchFile fails on PCSX2 for some versions (GROUPS.md, 3a)
+        if (known_lsn != 0) {
+            _print("[SEARCH_FAILED] TEST.BIN at lsn %d from an earlier version\n", known_lsn);
+            section_st_spec(known_lsn);
+        }
+#endif
         _print("[SKIP] TEST.BIN not found, skipping read tests\n");
         goto load_iop_module;
     }
+    known_lsn = fp.lsn;
 
 #if RUN_CALLBACK
     section_callback(&fp);
@@ -865,6 +877,9 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
 #if RUN_STREAM
     section_stream(&fp);
 #endif
+#if RUN_ST_SPEC
+    section_st_spec(fp.lsn);
+#endif
 
 load_iop_module:
 #if RUN_IOP_MODULE
@@ -882,7 +897,23 @@ load_iop_module:
 }
 
 //--------------------------------------------------------------
-int main()
+// With version names as arguments (e.g. PCSX2's -gameargs "v2.24 v2.60"), only those run
+static int version_selected(int argc, char *argv[], const char *name)
+{
+    // PCSX2's -gameargs puts the first argument in argv[0]; a PS2 loader puts
+    // the program's path there. Without any version name: all of them.
+    int named = 0;
+    for (int i = 0; i < argc; i++)
+        for (int j = 0; g_ioprp_table[j].name != NULL; j++)
+            if (strcmp(argv[i], g_ioprp_table[j].name) == 0) {
+                named = 1;
+                if (strcmp(argv[i], name) == 0)
+                    return 1;
+            }
+    return !named;
+}
+
+int main(int argc, char *argv[])
 {
     SifInitRpc(0);
     SifLoadFileInit();
@@ -893,15 +924,19 @@ int main()
     sceCdInitEeCB(20, cb_stack, CB_STACK_SIZE);
 
     _print("\n\n[TEST_SUITE_BEGIN]\n");
+    for (int i = 0; i < argc; i++)
+        _print("[ARG %d] '%s'\n", i, argv[i]);
 
     // Baseline: plain BIOS (no custom IOPRP)
     //run_tests("bios_baseline", NULL, NULL);
 
     // Each IOPRP version — SifIopReset loads directly from disc
     for (int i = 0; g_ioprp_table[i].name != NULL; i++)
-        run_tests(g_ioprp_table[i].name, g_ioprp_table[i].iop_path, g_ioprp_table[i].cdvdstm_path);
+        if (version_selected(argc, argv, g_ioprp_table[i].name))
+            run_tests(g_ioprp_table[i].name, g_ioprp_table[i].iop_path, g_ioprp_table[i].cdvdstm_path);
 
     _print("[TEST_SUITE_END]\n");
+    _print("@@PS2TEST_END@@ status=0\n");
     _print("All tests done. Frozen.\n");
     while (1) {}
 
