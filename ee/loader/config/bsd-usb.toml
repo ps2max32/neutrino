@@ -34,7 +34,7 @@ args = ["thpri=7,8"]
 #args = ["dev=4", "ed=8", "gtd=16", "itd=16", "hub=2", "port=4", "thpri=7,8"]
 env = ["LE", "EE"]
 [[module]]
-file = "usbmass_bd_mini.irx"
+file = "mxumass_mini.irx"
 env = ["LE", "EE"]
 
 # Modules of the game that are faked/blocked
