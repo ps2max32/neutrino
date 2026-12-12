@@ -18,6 +18,7 @@
 #include <sysmem.h>
 #include <thbase.h>
 #include <thsemap.h>
+#include <sio2hub.h>
 #include <dmacman.h>
 
 #include "fhi.h"
@@ -95,12 +96,11 @@ typedef void (*Sio2McProc2)();
 
 int DummySecrAuthCard(int port, int slot, int cnum);
 void Sio2McEmu(Sio2Packet *sd);
+void Sio2McEmuPacket(Sio2Packet *sd);
 
 int hookSecrAuthCard(int port, int slot, int cnum);
-void hookSio2man25(Sio2Packet *sd);
-void hookSio2man51(Sio2Packet *sd);
 u32 *hookSio2man67();
-void hookSio2man(Sio2Packet *sd, Sio2McProc sio2proc);
+int mcemu_sio2(void *td, void *arg);
 int hookRegisterLibraryEntires(iop_library_t *lib);
 
 void InstallSecrmanHook(void *exp);
@@ -158,7 +158,6 @@ extern MemoryCard memcards[MCEMU_PORTS];
 extern void *pFastBuf;
 
 extern PtrRegisterLibraryEntires pRegisterLibraryEntires;
-extern Sio2McProc pSio2man25, pSio2man51;
 extern Sio2McProc2 psio2_mc_transfer_init, psio2_transfer_reset;
 extern void (*pSio2man67)();
 

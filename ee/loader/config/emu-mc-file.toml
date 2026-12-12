@@ -3,5 +3,8 @@ name = "MC emulation using image file"
 
 # Modules to load
 [[module]]
+file = "sio2hub.irx"
+env = ["LE", "EE"]
+[[module]]
 file = "mc_emu.irx"
 env = ["EE"]

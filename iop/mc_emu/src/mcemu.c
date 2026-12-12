@@ -9,13 +9,6 @@
 
 static int readyToGo = -1;
 void StartNow(void *param);
-#ifdef PADEMU
-void no_pademu(Sio2Packet *sd, Sio2McProc sio2proc)
-{
-    sio2proc(sd);
-}
-void (*pademu_hookSio2man)(Sio2Packet *sd, Sio2McProc sio2proc) = no_pademu;
-#endif
 
 //---------------------------------------------------------------------------
 // Entry point
@@ -67,6 +60,13 @@ void StartNow(void *param)
     /* hooking LOADCORE's RegisterLibraryEntires routine */
     pRegisterLibraryEntires = (PtrRegisterLibraryEntires)HookExportEntry(exp, 6, hookRegisterLibraryEntires);
 
+    /* the emulated cards' ports (2 and 3, mc0 and mc1): sio2hub gives us
+       sio2man's transfers to them */
+    for (r = 0; r < MCEMU_PORTS; r++) {
+        if (memcards[r].mcnum != -1 && sio2hub_emulate(2 + r, mcemu_sio2, NULL) != 0)
+            M_DEBUG("port %d taken, no emulation\n", 2 + r);
+    }
+
     /* searching for a SIO2MAN export table */
     exp = GetExportTable("sio2man", 0x201);
     if (exp != NULL) {
@@ -109,16 +109,14 @@ void InstallSecrmanHook(void *exp)
 //------------------------------
 // endfunc
 //---------------------------------------------------------------------------
-/* Installs handlers for SIO2MAN's routine for enabled virtual memory cards */
+/* Installs handlers for SIO2MAN's routine for enabled virtual memory cards.
+   Its transfers come through sio2hub (mcemu_sio2); what is hooked here is for
+   the MC2 modules that drive the SIO2's DMA themselves (hookDmac_request). */
 void InstallSio2manHook(void *exp, int ver)
 {
+    (void)ver;
     psio2_mc_transfer_init = GetExportEntry(exp, 24);
     psio2_transfer_reset = GetExportEntry(exp, 26);
-
-    /* hooking SIO2MAN entry #25 (used by MCMAN and old PADMAN) */
-    pSio2man25 = HookExportEntry(exp, 25, hookSio2man25);
-    /* hooking SIO2MAN entry #51 (used by MC2_* modules and PADMAN) */
-    pSio2man51 = HookExportEntry(exp, 49 + (ver * 2), hookSio2man51);
     pSio2man67 = HookExportEntry(exp, 67, hookSio2man67);
 }
 //------------------------------
@@ -308,10 +306,6 @@ int hookRegisterLibraryEntires(iop_library_t *lib)
             M_DEBUG("registering library %s failed, error %d\n", lib->name, ret);
             return ret;
         }
-#ifdef PADEMU
-    } else if (!strcmp(lib->name, "pademu")) {
-        pademu_hookSio2man = GetExportEntry(&lib[1], 4);
-#endif
     }
 
     M_DEBUG("registering library %s\n", lib->name);
@@ -321,59 +315,36 @@ int hookRegisterLibraryEntires(iop_library_t *lib)
 //------------------------------
 // endfunc
 //---------------------------------------------------------------------------
-/* Hook for SIO2MAN entry #25 (called by MCMAN) */
-void hookSio2man25(Sio2Packet *sd)
+/* sio2hub's emulator for the emulated cards' ports: a transfer whose command
+   is the memory card's (0x81) is answered here, any other goes to the SIO2.
+   It runs inside MCMAN's session; when the card image's device needs the
+   SIO2 (sio2hub_lock), sio2hub suspends that session meanwhile. */
+int mcemu_sio2(void *td, void *arg)
 {
-    hookSio2man(sd, pSio2man25);
-}
-//------------------------------
-// endfunc
-//---------------------------------------------------------------------------
-/* Hook for SIO2MAN entry #51 (called by MC2* and PADMAN) */
-void hookSio2man51(Sio2Packet *sd)
-{
-    hookSio2man(sd, pSio2man51);
-}
-//------------------------------
-// endfunc
-//---------------------------------------------------------------------------
-/* SIO2MAN generic hook routine */
-void hookSio2man(Sio2Packet *sd, Sio2McProc sio2proc)
-{
-    u32 ctrl;
+    Sio2Packet *sd = td;
+    u32 ctrl = sd->ctrl[0];
 
-    /* getting first SIO2 control code */
-    ctrl = sd->ctrl[0];
+    (void)arg;
+    if (memcards[ctrl & 0x1].mcnum == -1)
+        return 0;
 
-    /* checking if virtual memory card is active */
-    if (memcards[ctrl & 0x1].mcnum != -1) {
-        /* checking SIO2 transfer mode */
-        switch (ctrl & 0xF0) {
-            /* getting command code from first DMA buffer */
-            case 0x70:
-                ctrl = *(u8 *)sd->wrmaddr;
-                break;
-            /* getting command code from PIO buffer */
-            case 0x40:
-                ctrl = *(u8 *)sd->pwr_buf;
-                break;
-            /* unknown transfer mode, setting wrong command code */
-            default:
-                ctrl = 0;
-                break;
-        }
-
-        /* checking SIO2 command code */
-        if (ctrl == 0x81)
-            sio2proc = Sio2McEmu;
+    /* the command code: from the first DMA buffer, or the PIO buffer */
+    switch (ctrl & 0xF0) {
+        case 0x70:
+            ctrl = *(u8 *)sd->wrmaddr;
+            break;
+        case 0x40:
+            ctrl = *(u8 *)sd->pwr_buf;
+            break;
+        default:
+            ctrl = 0;
+            break;
     }
+    if (ctrl != 0x81)
+        return 0;
 
-/* calling original SIO2MAN routine */
-#ifdef PADEMU
-    pademu_hookSio2man(sd, sio2proc);
-#else
-    sio2proc(sd);
-#endif
+    Sio2McEmuPacket(sd);
+    return 1;
 }
 //------------------------------
 // endfunc
@@ -487,7 +458,7 @@ u32 *hookSio2man67()
     return (&fake_stat);
 }
 
-/* SIO2 Command handler */
+/* SIO2 Command handler, for the MC2 modules' own DMA (hookDmac_request) */
 void Sio2McEmu(Sio2Packet *sd)
 {
     /*
@@ -495,7 +466,19 @@ void Sio2McEmu(Sio2Packet *sd)
      * NOTE: we are assuming MC's are only accessed when LOCKED
      */
     psio2_transfer_reset();
-
+    Sio2McEmuPacket(sd);
+    /*
+     * Lock SIO2 access again as the user expects it
+     * NOTE: we are assuming MC's are only accessed when LOCKED
+     */
+    psio2_mc_transfer_init();
+}
+//------------------------------
+// endfunc
+//---------------------------------------------------------------------------
+/* Answers the memory card commands of a SIO2 transfer */
+void Sio2McEmuPacket(Sio2Packet *sd)
+{
     if ((sd->ctrl[0] & 0xF0) == 0x70) {
         u32 ddi, *pctl, result, length;
         u8 *wdma, *rdma;
@@ -628,12 +611,6 @@ void Sio2McEmu(Sio2Packet *sd)
     }
 
     /* M_DEBUG("SIO2 status 0x%X\n", sd->iostatus); */
-
-    /*
-     * Lock SIO2 access again as the user expects it
-     * NOTE: we are assuming MC's are only accessed when LOCKED
-     */
-    psio2_mc_transfer_init();
 }
 //------------------------------
 // endfunc
