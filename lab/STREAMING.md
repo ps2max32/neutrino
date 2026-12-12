@@ -226,14 +226,32 @@ Whatever the implementation, these must match the version the game was built wit
 1. Before 2.60: can the IOP and EE stream run at the same time (no shared stream flag)? How
    does CDVDFSV's EE stream use `sceCdstm1Cb`? Needs disassembly of a 2.24 CDVDFSV/CDVDMAN
    (Giants ships IOPRP211 and IOPRP224) or a lab test with both streams.
-2. Before 2.60: is IOP `sceCdStRead` blocking regardless of `mode`?
+2. ~~Before 2.60: is IOP `sceCdStRead` blocking regardless of `mode`?~~ Answered by STSPEC:
+   before 2.60 mode 0 does not block; from 2.60 every IOP read blocks.
 3. The era 0-2 timer model: interval, cap, and what drives it; whether the measured counts
    hold on a real drive or are PCSX2 timing.
-4. Era 4 in the lab: no callback counted during the pre-fill, while the 3.1.0 source fires
-   the user callback once per bank. Test setup or real?
+4. ~~Era 4 in the lab: no callback counted during the pre-fill, while the 3.1.0 source fires
+   the user callback once per bank. Test setup or real?~~ Real, by STSPEC: up to 2.55 the
+   user callback gets reason 1 for every fill; from 2.60 it is called once, with reason 8.
 5. Normal reads while a stream is full or waiting, per version: accepted (and counted as a fill
    completion) or refused?
 6. Which games use the IOP stream, which the EE stream, which both, and which load their own
-   CDVDSTM.IRX.
+   CDVDSTM.IRX. Known so far: Giants: Citizen Kabuto both; Max Payne, LEGO Racers 2 and
+   Macross (CRI middleware) the EE stream.
 7. The exact `sceCdSync`/`sceCdStatus` flip point between 2.30 and 2.34 (finding 14).
 8. Everything marked [M] on real hardware (the lab's "Still needed").
+
+## 12. State of the rewrite
+
+STSPEC with neutrino's cdvdman_emu as one more version, on PCSX2, against the retail modules
+of all 29 IOPRP versions: the same results, except for timing (callback and EE call counts,
+Stat while the stream is still filling) and the points below. Two IOP-stream buffers after an
+EE stream (#145) stay apart in every version.
+
+Not emulated yet:
+- `sceCdSync`/`sceCdStatus` during a stream per era (finding 14, question 7).
+- The fill timeouts (5 s, 15 s) of the real modules.
+- Resume on a running stream returns 1 (the real module stops and returns 0); EE Start resets
+  `gp` (the real one does not). Section 9.5: only where a game depends on it.
+- EE stream Init returns 0 on the retail modules up to 2.13, and v1.40's IOP stream data is
+  bad in the lab; both not understood yet, so not emulated.
