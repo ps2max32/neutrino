@@ -17,6 +17,9 @@ int sceCdRead_internal(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum E
 int cdvdman_read_stream(u32 lsn, u32 sectors, void *buf, void *owner);
 // Release the read lock (what the callback of a read does)
 void cdvdman_read_unlock(void);
+// An N-command (SCECdFuncSeek, Standby, Stop, Pause) for the drive: returns at
+// once (0 if the drive is busy); its callback comes when the drive is done
+int cdvdman_ncmd(int func, u32 lsn);
 
 
 #endif
