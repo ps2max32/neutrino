@@ -9,7 +9,11 @@
 #include "ministack_udp.h"
 #include "main.h"
 
-#define UDPBD_MAX_RETRIES         4
+/* Tries of a read before it fails. The wait before a retry grows by
+ * UDPBD_RETRY_DELAY_US each time: together about 7s for the server to come
+ * back (a link that came up again, a server that had to find the PS2 again) */
+#define UDPBD_MAX_RETRIES         8
+#define UDPBD_RETRY_DELAY_US      (250 * 1000)
 
 
 struct SUDPBDv2_Header_Padded32 {
@@ -86,6 +90,11 @@ static int _udpbd_read(struct block_device *bd, uint64_t sector, void *buffer, u
     g_buffer_act    = buffer;
     g_read_size     = count * g_udpbd.sectorSize;
     g_read_cmdpkt   = 1; // First reply packet should be cmdpkt==1
+    g_errno         = 0;
+
+    // A reply that came in just after the previous try's timeout can have
+    // left its bit set: that must not end this read
+    ClearEventFlag(g_ev_done, 0);
 
     udp_packet_init((udp_packet_t *)&pkt, IP_ADDR(255,255,255,255), UDPBD_SERVER_PORT);
     pkt.rw.hdr.cmd    = UDPBD_CMD_READ;
@@ -166,14 +175,17 @@ static int udpbd_read(struct block_device *bd, uint64_t sector, void *buffer, ui
         {
             if (_udpbd_read(bd, sector, buffer, count_block) == count_block)
                 break;
-            DelayThread(1000);
+            M_PRINTF("%s: sector %u: no answer, try %d\n", __func__, (uint32_t)sector, retries + 1);
+            DelayThread(1000 + retries * UDPBD_RETRY_DELAY_US);
         }
 
         if (retries == UDPBD_MAX_RETRIES)
         {
-            M_DEBUG("%s: too many errors, disconnecting\n", __func__);
-            bdm_disconnect_bd(&g_udpbd);
-            bdm_connected = 0;
+            /* A read error, as a drive reports one; the device stays, so the
+             * next read can work again. (A disconnect from here would also
+             * wait forever on the semaphore that fhi_bd holds during this
+             * read.) */
+            M_PRINTF("%s: sector %u: read failed\n", __func__, (uint32_t)sector);
             return -EIO;
         }
 
@@ -201,6 +213,8 @@ static int udpbd_write(struct block_device *bd, uint64_t sector, const void *buf
         count = bd->sectorCount - sector;
 
     g_cmdid = (g_cmdid + 1) & 0x7;
+    g_errno = 0;
+    ClearEventFlag(g_ev_done, 0);
 
     // Send write command
     {

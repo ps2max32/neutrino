@@ -52,8 +52,6 @@ int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned 
 
     if (file_handle < 0 || file_handle >= FHI_MAX_FILES)
         return 0;
-    if (!udpfs_core_is_connected())
-        return 0;
 
     server_handle = fhi.file[file_handle].id;
     if (server_handle < 0)
@@ -61,7 +59,15 @@ int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned 
 
     WaitSema(g_sema);
 
-    ret = udpfs_core_bread(server_handle, (uint64_t)sector_start, buffer, sector_count, 512);
+    /* Without a connection the read waits for the server, as a read waits
+     * for a drive that is not ready: it fails only on an error the server
+     * reports. (udpfs_core_bread discovers the server again first.) */
+    while (1) {
+        ret = udpfs_core_bread(server_handle, (uint64_t)sector_start, buffer, sector_count, 512);
+        if (ret >= 0 || udpfs_core_was_connected())
+            break;
+        M_PRINTF("udpfs_fhi: no server, read of sector %u waits\n", sector_start);
+    }
     if (ret < 0) {
         M_DEBUG("udpfs_fhi: read failed\n");
         SignalSema(g_sema);
@@ -123,7 +129,7 @@ int fhi_init(void)
     }
 
     /* Initialize core UDPFS */
-    ret = udpfs_core_init();
+    ret = udpfs_core_init(1);
     if (ret < 0) {
         DeleteSema(g_sema);
         g_sema = -1;

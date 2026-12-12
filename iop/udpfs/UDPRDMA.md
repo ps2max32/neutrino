@@ -122,7 +122,8 @@ The app header is delivered to the receiver via PIO (register reads) into a sepa
 
 1. Client broadcasts DISCOVERY with desired service_id
 2. Server responds with INFORM if it provides that service
-3. Client extracts server IP from INFORM packet
+3. Client extracts server IP from INFORM packet, and sends to the MAC address the INFORM came from
+   (the server's, or a router's when the server is on another network)
 4. Connection established
 
 ```
@@ -141,6 +142,13 @@ Client                           Server
 
 After discovery/inform exchange:
 - Both sides start the data connecton with sequence number 0 and use `rx_seq_nr_expected = (peer's seq_nr + 1) & 0xFFF` for the next packet
+
+### Reconnect
+
+When the client gives up on a transfer (no new packet for the transfer's timeout, or MAX_RETRIES
+retransmits of a request without an ACK), it discovers the server again before its next request
+and starts again at sequence number 0. A server that receives a packet with sequence number 0 it
+did not expect takes it as a reconnect and starts at 0 too.
 
 ## Reliable Data Transfer
 
@@ -163,8 +171,13 @@ UDPRDMA uses Go-Back-N with:
 
 1. Expect packets in order (matching seq_nr_expected)
 2. **In-order packet**: DMA to buffer, increment seq_nr_expected
-3. **Out-of-order packet**: Discard, send NACK immediately
-4. **FIN packet received**: Send ACK
+3. **Out-of-order packet** (after seq_nr_expected): Discard, send NACK immediately
+4. **Duplicate packet** (before seq_nr_expected, from a retransmit): Discard
+5. **No new packet for RX_IDLE**: send NACK for seq_nr_expected; the next NACKs follow after 2, 4, 8 times
+   RX_IDLE, then every RX_NACK_MAX, until a packet arrives or the transfer times out. This recovers a
+   lost FIN packet, or a lost tail, also from a sender that does not retransmit on its own; a sender
+   that has not sent seq_nr_expected yet sends nothing.
+6. **FIN packet received**: Send ACK
 
 ### ACK/NACK Encoding
 
@@ -316,6 +329,8 @@ After sending the FIN packet, the sender waits for a final ACK. If no ACK is rec
 | Parameter | Value | Description |
 |-----------|-------|-------------|
 | RETX_TIMEOUT | 500ms | Retransmit if no ACK/NACK received |
+| RX_IDLE | 100ms | Receiver: first NACK after this long without a new packet |
+| RX_NACK_MAX | 1000ms | Receiver: longest time between those NACKs |
 | DISC_TIMEOUT | 2000ms | Discovery timeout |
 | MAX_RETRIES | 4 | Max retransmit attempts before disconnect |
 

@@ -83,7 +83,7 @@ static int udpfs_init_dev(iomanX_iop_device_t *d)
         g_fds[i].server_handle = -1;
 
     /* Initialize core UDPFS */
-    ret = udpfs_core_init();
+    ret = udpfs_core_init(0);
     if (ret < 0)
         return -1;
 

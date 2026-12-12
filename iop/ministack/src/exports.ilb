@@ -9,3 +9,4 @@ E 005 udp_packet_init
 E 006 udp_packet_send_ll
 E 007 arp_resolve
 E 008 ip_set_tcp_handler
+E 009 arp_add_entry

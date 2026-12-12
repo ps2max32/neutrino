@@ -12,6 +12,7 @@
 
 #include "udprdma.h"
 #include "ministack_udp.h"
+#include "ministack_arp.h"
 #include "smap.h"
 #include "main.h"
 #include "mprintf.h"
@@ -29,6 +30,13 @@
 /* Flow control: PS2 ACKs every RX_ACK_WINDOW packets,
  * server sends at most SEND_WINDOW packets ahead */
 #define UDPRDMA_RX_ACK_WINDOW 6
+
+/* While receiving, a NACK for the expected packet after this long without a
+ * new packet: the rest of the transfer, or only its last packet, was lost.
+ * The time to the next NACK doubles up to RX_NACK_MAX_US, so a server that
+ * is still reading a slow disk does not get a NACK every 100ms. */
+#define UDPRDMA_RX_IDLE_US     (100 * 1000)
+#define UDPRDMA_RX_NACK_MAX_US (1000 * 1000)
 
 /* Socket states */
 typedef enum {
@@ -142,6 +150,10 @@ static int _ist(udp_socket_t *udp_socket, void *arg, const uint8_t *hdr, uint16_
                                      disc_pkt->ip.addr_src.addr[2],
                                      disc_pkt->ip.addr_src.addr[3]);
                 s->port = ntohs(disc_pkt->udp.port_src);
+                /* Send to the MAC address the INFORM came from: the server's,
+                 * or the router's when the server is on another network
+                 * (ARP for the server's address would get no answer there) */
+                arp_add_entry(s->peer_ip, disc_pkt->eth.addr_src);
                 SetEventFlag(s->event_flag, EF_RX_INFO);
             }
             break;
@@ -202,11 +214,13 @@ static int _ist(udp_socket_t *udp_socket, void *arg, const uint8_t *hdr, uint16_
                             s->rx_window_count = 0;
                             SetEventFlag(s->event_flag, EF_RX_WINDOW);
                         }
-                    } else {
+                    } else if (((base_hdr.seq_nr - s->rx_seq_nr_expected) & 0xFFF) < 2048) {
                         /* Out of order - send one NACK per missing seq_nr.
                          * The server discards all in-flight packets after the
                          * gap, so they all trigger this path, but the server
-                         * only needs one NACK to know what to retransmit. */
+                         * only needs one NACK to know what to retransmit.
+                         * Packets from before the expected one are duplicates
+                         * of a retransmit: they are dropped, not NACKed. */
                         if (!s->rx_nack_sent) {
                             s->rx_nack_sent = 1;
                             SetEventFlag(s->event_flag, EF_RX_NACK);
@@ -412,6 +426,16 @@ int udprdma_discover(udprdma_socket_t *socket, uint32_t timeout_ms)
 
     socket->state = STATE_DISCOVERING;
 
+    /* A new connection: both sides start at sequence number 0 (the server
+     * takes a packet with seq_nr 0 it did not expect as a reconnect) */
+    socket->tx_seq_nr = 0;
+    socket->tx_seq_nr_acked = 0;
+    socket->rx_seq_nr_expected = 0;
+    socket->rx_window_count = 0;
+    socket->rx_nack_sent = 0;
+    socket->rx_buffer = NULL;
+    socket->rx_hdr_buffer = NULL;
+
     for (retries = 0; retries < UDPRDMA_MAX_RETRIES; retries++) {
         /* Send discovery broadcast */
         _send_discovery(socket);
@@ -571,6 +595,10 @@ int udprdma_recv(udprdma_socket_t *socket, void *buffer, uint32_t size, uint32_t
 {
     iop_sys_clock_t clock;
     u32 evf_bits;
+    uint32_t idle_us = 0;
+    uint32_t nack_us = UDPRDMA_RX_IDLE_US;
+    uint32_t nack_interval_us = UDPRDMA_RX_IDLE_US;
+    uint16_t seq_nr_expected;
 
     if (socket == NULL || buffer == NULL) return UDPRDMA_ERR_INVAL;
     if (size == 0) return 0;
@@ -588,9 +616,11 @@ int udprdma_recv(udprdma_socket_t *socket, void *buffer, uint32_t size, uint32_t
         socket->rx_received = 0;
     }
 
-    /* Wait for FIN/buffer full, NACK (out-of-order), or timeout */
+    /* Wait for FIN/buffer full, NACK (out-of-order), or timeout.
+     * timeout_ms is the time without any new packet. */
+    seq_nr_expected = socket->rx_seq_nr_expected;
     while (1) {
-        USec2SysClock(timeout_ms * 1000, &clock);
+        USec2SysClock(UDPRDMA_RX_IDLE_US, &clock);
         SetAlarm(&clock, _timeout_cb, socket);
 
         WaitEventFlag(socket->event_flag,
@@ -607,6 +637,13 @@ int udprdma_recv(udprdma_socket_t *socket, void *buffer, uint32_t size, uint32_t
             return result;
         }
 
+        if (socket->rx_seq_nr_expected != seq_nr_expected) {
+            seq_nr_expected = socket->rx_seq_nr_expected;
+            idle_us = 0;
+            nack_us = UDPRDMA_RX_IDLE_US;
+            nack_interval_us = UDPRDMA_RX_IDLE_US;
+        }
+
         if (evf_bits & EF_RX_NACK) {
             _send_ack(socket, 0);
             continue;
@@ -618,6 +655,20 @@ int udprdma_recv(udprdma_socket_t *socket, void *buffer, uint32_t size, uint32_t
         }
 
         if (evf_bits & EF_TIMEOUT) {
+            idle_us += UDPRDMA_RX_IDLE_US;
+            if (idle_us < timeout_ms * 1000) {
+                /* Nothing new for a while: ask for the expected packet again.
+                 * Nothing is sent again if the server has not sent it yet. */
+                if (idle_us >= nack_us) {
+                    _send_ack(socket, 0);
+                    nack_interval_us *= 2;
+                    if (nack_interval_us > UDPRDMA_RX_NACK_MAX_US)
+                        nack_interval_us = UDPRDMA_RX_NACK_MAX_US;
+                    nack_us += nack_interval_us;
+                }
+                continue;
+            }
+
             M_PRINTF("recv: timeout, received=%d/%d\n",
                 socket->rx_received, socket->rx_buffer_size);
             socket->rx_buffer = NULL;
