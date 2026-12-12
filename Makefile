@@ -14,7 +14,7 @@ IOP_MODULES = allowdvdv atad_emu bdfs cdvdfsv cdvdman_emu cdvdman_esr1 cdvdman_e
               imgdrv mc_emu ministack mx4sio patch_freemem patch_membo patch_rc_uya smap udpbd usbd_null
 IOP_MAKE    = $(MAKE) OUT=$(OUT) DEBUG=$(IOPCORE_DEBUG)
 
-IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce iop-dvrfile
+IOP_TARGETS = $(IOP_MODULES:%=iop-%) iop-memcheck iop-dev9 iop-udpfs iop-smb iop-nfs iop-mmce iop-dvrfile iop-mxumass
 
 iop: $(IOP_TARGETS)
 
@@ -47,6 +47,11 @@ iop-mmce:
 iop-dvrfile:
 	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FS=1
 	$(IOP_MAKE) -C iop/dvrfile DVRFILE_FHI=1
+# maxsdk's USB mass storage driver, its build without messages (as ps2sdk's
+# usbmass_bd_mini): $(OUT)/irx/mxumass_mini.irx
+MAXSDK ?= $(PS2MAX)/libs/maxsdk
+iop-mxumass:
+	$(MAKE) -C $(MAXSDK)/iop/usb/mxumass MINI=1 OUT=$(OUT)/irx
 
 # The EE side, with LLVM on ee/mini: ee_core.elf, neutrino.elf (packed by ee/packer)
 ee:
@@ -100,7 +105,7 @@ copy:
 	cp $(PS2MAX_IRX)/ata_bd.irx            ee/loader/modules
 	cp $(PS2MAX_IRX)/ps2hdd-bdm.irx        ee/loader/modules
 	cp $(PS2MAX_IRX)/usbd_mini.irx         ee/loader/modules
-	cp $(PS2MAX_IRX)/usbmass_bd_mini.irx   ee/loader/modules
+	cp $(OUT)/irx/mxumass_mini.irx         ee/loader/modules
 	cp $(OUT)/irx/mx4sio_bd_mini.irx          ee/loader/modules
 	cp $(PS2MAX_IRX)/iLinkman.irx          ee/loader/modules
 	cp $(PS2MAX_IRX)/IEEE1394_bd_mini.irx  ee/loader/modules
