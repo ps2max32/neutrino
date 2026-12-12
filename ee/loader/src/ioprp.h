@@ -84,6 +84,14 @@ void         print_romdir(const struct romdir_entry *romdir);
  * Copy romdir_in into romdir_out, replacing any module that appears in ml
  * by IOPRP name (sIOPRP field).  Returns the total size of the new image.
  */
+/*
+ * A ROMDIR image (an IOPRP image, or rom0): where the EXTINFO file's data is,
+ * and the version a module has in it (0 = the image has no such module).
+ * romdir: the entries, up to the empty one; extinfo: the EXTINFO file's data.
+ */
+uint32_t     romdir_file_offset(const struct romdir_entry *romdir, const char *name);
+uint16_t     romdir_module_version(const struct romdir_entry *romdir, const uint8_t *extinfo, const char *name);
+
 unsigned int patch_IOPRP_image(struct romdir_entry *romdir_out,
                                const struct romdir_entry *romdir_in,
                                struct SModList *ml);

@@ -807,6 +807,12 @@ int main(int argc, char *argv[])
 
         if (setup_dvd_iso(sDVDFile, &iso_size, &layer1_lba_start) < 0)
             return -1;
+
+        // Which CDVDMAN version cdvdman_emu stands in for: the one of the
+        // game's IOPRP image at each IOP reboot, else the console's own
+        sys.eecore.cdvd_ver_rom = rom0_cdvdman_version();
+        printf("- rom0 CDVDMAN 0x%x\n", sys.eecore.cdvd_ver_rom);
+        sys.eecore.ioprp_count = iso_scan_ioprp(sDVDFile, sys.eecore.ioprp, EEC_IOPRP_MAX);
     }
 
     /*
@@ -1072,6 +1078,19 @@ int main(int argc, char *argv[])
     uint8_t *irxptr_end = build_irx_table(sDVDFile != NULL);
     if (irxptr_end == NULL)
         return -1;
+
+    // Where cdvdman_emu's version setting is in the IOPRP image: ee_core sets
+    // it at each IOP reboot
+    sys.eecore.cdvd_ver_offset = 0;
+    if (sDVDFile != NULL && set_cdvdman != NULL) {
+        struct SModule *mod = modlist_get_by_name(&drv.mod, "cdvdman_emu.irx");
+        const irxtab_t *tab = (const irxtab_t *)sys.eecore.ModStorageStart;
+        const struct romdir_entry *img = (const struct romdir_entry *)tab->modules[0].ptr;
+        uint32_t file = romdir_file_offset(img, "CDVDMAN");
+
+        if (mod != NULL && file != 0 && modlist_get_by_udnlname(&drv.mod, "CDVDMAN") == mod)
+            sys.eecore.cdvd_ver_offset = file + ((uint8_t *)&set_cdvdman->cdvd_ver - (uint8_t *)mod->pData);
+    }
 
     //
     // Set EE_CORE settings before loading into place

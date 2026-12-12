@@ -122,6 +122,36 @@ const struct ioprp_img_dvd ioprp_img_dvd = {
         "SyncEE"
     }};
 
+uint32_t romdir_file_offset(const struct romdir_entry *romdir, const char *name)
+{
+    uint32_t off = 0;
+
+    for (; romdir->name[0] != '\0'; romdir++) {
+        if (strncmp(romdir->name, name, sizeof(romdir->name)) == 0)
+            return off;
+        off += (romdir->size + 0xF) & ~0xF;
+    }
+    return 0;
+}
+
+uint16_t romdir_module_version(const struct romdir_entry *romdir, const uint8_t *extinfo, const char *name)
+{
+    for (; romdir->name[0] != '\0'; romdir++) {
+        if (strncmp(romdir->name, name, sizeof(romdir->name)) == 0) {
+            const uint8_t *p = extinfo, *end = extinfo + romdir->extinfo_size;
+            while (p + sizeof(extinfo_t) <= end) {
+                const extinfo_t *ext = (const extinfo_t *)p;
+                if (ext->type == EXTINFO_TYPE_VERSION)
+                    return ext->value;
+                p += sizeof(extinfo_t) + ext->ext_length;
+            }
+            return 0;
+        }
+        extinfo += romdir->extinfo_size;
+    }
+    return 0;
+}
+
 /*----------------------------------------------------------------------------------------
     Replace modules in IOPRP image:
     - CDVDMAN
