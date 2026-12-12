@@ -839,7 +839,9 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
 
     sceCdlFILE fp;
     memset(&fp, 0, sizeof(fp));
+#if RUN_ST_SPEC
     static u32 known_lsn; // TEST.BIN's LSN from an earlier version
+#endif
     if (!section_setup(&fp)) {
 #if RUN_ST_SPEC
         // sceCdSearchFile fails on PCSX2 for some versions (GROUPS.md, 3a)
@@ -851,7 +853,9 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
         _print("[SKIP] TEST.BIN not found, skipping read tests\n");
         goto load_iop_module;
     }
+#if RUN_ST_SPEC
     known_lsn = fp.lsn;
+#endif
 
 #if RUN_CALLBACK
     section_callback(&fp);
