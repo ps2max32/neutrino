@@ -1,0 +1,64 @@
+# Status queries DURING active streaming — real Sony cdvdman (UDNL), PCSX2 v2.5.336, 2026-05-31T12:53Z
+# sceCdStatus values: Stop=0x00 Read=0x06 Pause=0x0A Seek=0x12(18) Emg=0x20
+#
+# FIRMWARE-DEPENDENT (two transitions):
+#   during streaming, IOPRP v1.40-v2.30 : sceCdSync(1)=1 (busy),  sceCdStatus=0x12 (Seek)
+#   during streaming, IOPRP v2.34+       : sceCdSync(1)=0 (idle),  sceCdStatus=0x0A (Pause)
+#   after sceCdStStop, IOPRP <=v1.65     : sceCdStatus=0x06 (Read)
+#   after sceCdStStop, IOPRP v2.02+      : sceCdStatus=0x0A (Pause)
+#   readpos=0 and error=0 in all cases.
+
+[v1.40] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v1.40] after_stop:    sync(1)=0 status=6 error=0  (start=1)
+[v1.46] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v1.46] after_stop:    sync(1)=0 status=6 error=0  (start=1)
+[v1.50] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v1.50] after_stop:    sync(1)=0 status=6 error=0  (start=1)
+[v1.60] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v1.60] after_stop:    sync(1)=0 status=6 error=0  (start=1)
+[v1.65] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v1.65] after_stop:    sync(1)=0 status=6 error=0  (start=1)
+[v2.02] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.02] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.05] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.05] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.10] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.10] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.11] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.11] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.13] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.13] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.14] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.14] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.20] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.20] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.21] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.21] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.24] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.24] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.30] during_stream: sync(1)=1 status=18 readpos=0 error=0
+[v2.30] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.34] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.34] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.41] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.41] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.42] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.42] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.43] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.43] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.50] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.50] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.52] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.52] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.53] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.53] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.55] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.55] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.60] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.60] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.70] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.70] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.71] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.71] after_stop:    sync(1)=0 status=10 error=0  (start=1)
+[v2.80] during_stream: sync(1)=0 status=10 readpos=0 error=0
+[v2.80] after_stop:    sync(1)=0 status=10 error=0  (start=1)

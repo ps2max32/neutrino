@@ -15,6 +15,10 @@
 | Run 9 | 2026-03-20 | PCSX2 v2.5.336 | Custom test ISO (CD, 512 KB TEST.BIN) | EE + IOP — read speed tests: sceCdRead (3×128 sectors), fioRead_large (3×128 sectors), fioRead_small (128×1 sector), sceCdStRead (STMBLK, 4 banks×16 sectors, 256 KiB); all 33 versions |
 | Run 10 | 2026-03-25 | PCSX2 v2.5.336 | Custom test ISO (CD, 512 KB TEST.BIN) | IOP only — parameterized streaming sweep: B=32 × K=4 × S={1,2,4,8,16,32}; all 22 versions (renamed v1.40–v3.10); cdvdstm.irx loaded externally for v2.60+ |
 | Run 11 | 2026-03-25 | PCSX2 v2.5.336 | Custom test ISO (CD, 512 KB TEST.BIN) | Same as Run 10 with PCSX2 CDVD sector-read debug logging enabled; CDRead block sizes, sector sizes, and re-read patterns captured for all 29 firmware versions |
+| Run 12 | 2026-05-29 | PCSX2 v2.5.336 | Custom test ISO (DVD, 512 KB TEST.BIN) | EE + IOP — CB_FUNCS: which `sceCd*` commands fire the user callback and with what reason, EE (libcdvd) vs IOP-direct path; all 29 versions |
+| Run 13 | 2026-05-30 | PCSX2 v2.5.336 | Custom test ISO (DVD, 512 KB TEST.BIN) | IOP only — CB_STREAM: does the general `sceCdCallback` fire during `sceCdStRead` streaming, and with what reason |
+| Run 14 | 2026-05-30 | PCSX2 v2.5.336 | Custom test ISO (DVD, 512 KB TEST.BIN) | IOP only — CC_STREAM: normal `sceCdRead` issued during active streaming (reject/queue? data integrity? callbacks?). Disruptive — jams the drive |
+| Run 15 | 2026-05-31 | PCSX2 v2.5.336 | Custom test ISO (DVD, 512 KB TEST.BIN) | IOP only — ST_STATUS: return values of `sceCdSync`/`sceCdStatus`/`sceCdGetReadPos`/`sceCdGetError` during active streaming; 27 versions |
 
 BIOS: Europe v02.00 (14/06/2004)
 
@@ -935,14 +939,113 @@ exist in practice, but the boundary is documented here.
 
 ---
 
+## Finding 11: cdvd Command Callbacks — EE vs IOP Reason Codes; GetToc Firmware Split (Run 12)
+
+Which `sceCd*` commands fire the user callback, and with what reason code, measured two ways:
+the **IOP-direct** path (cdvdman called directly from an IOP thread = the `ECS_EXTERNAL` path
+cdvdfsv uses) and the **EE** path (libcdvd → cdvdfsv → cdvdman). They differ.
+
+**IOP-direct** (cdvdman's own `sceCdCallback`) — reasons match the ps2sdk `SCECdvdCallbackReason`
+enum exactly, uniform across all firmware except GetToc:
+
+```
+Read     -> 1
+GetToc   -> 3 (v1.40-v1.65)  /  7 (v2.02+)   ← firmware-dependent
+Seek     -> 4
+Standby  -> 5
+Stop     -> 6
+Pause    -> 7
+Break    -> 8
+```
+
+**EE** (libcdvd, delivered through cdvdfsv) — different, uniform across all firmware:
+
+```
+Read     -> 1
+GetToc   -> (no callback)
+Seek     -> 5      Standby -> 6     Stop -> 7     Pause -> 8
+Break    -> 1      (fires the aborted Read's callback, not a Break code)
+```
+
+So the +1 shift (Seek/Standby/Stop/Pause), the GetToc suppression, and Break→Read are introduced
+by **cdvdfsv's EE callback delivery**, not by cdvdman.
+
+### Neutrino implication
+`cdvdman_emu`'s IOP-side reason codes (which use the ps2sdk enum, including `Break=8`) are
+**correct** — they match the IOP-direct path. Any EE-visible remapping belongs in `cdvdfsv`.
+GetToc reason `7` on v2.02+ (neutrino emits `3`) is the only IOP-side divergence. Raw data:
+`results/cb_funcs_ee.txt`, `results/cb_funcs_iop.txt`.
+
+---
+
+## Finding 12: User Callback Fires During Streaming (Run 13)
+
+During `sceCdStRead` streaming, the **general** `sceCdCallback` fires **once per bank-fill**,
+all with `reason = 1` (Read), uniform across every firmware. (v2.02+ append a single `reason 8`
+/ Break from the `sceCdStStop` teardown.)
+
+### Neutrino implication
+`cdvdman_emu` firing `user_cb` for `ECS_STREAMING` bank-fill reads is **correct** — it matches
+hardware. Raw data: `results/cb_stream_iop.txt`.
+
+---
+
+## Finding 13: Streaming Is Exclusive — Concurrent Disk Access Rejected (Run 14)
+
+A normal `sceCdRead` issued while a stream is active is **rejected** (returns 0, never serviced);
+the stream stays intact (16/16 sectors, no corruption); and the rejected read fires **no callback**.
+Pushing it makes the drive jam (`Read Time Out 10000msec`).
+
+```
+concurrent_read: first_ret=0  data_diff=1  [read WRONG/none]   ← rejected, never serviced
+stream:          got=16/16    data_diff=0  [stream OK]         ← stream uncorrupted
+cb_count: all reason 1 (only the stream fills; the rejected read fires none)
+```
+
+This is confirmed by **Sony SDK v3.0.2**, which lists 16 libcdvd disk-access functions (incl.
+`sceCdRead`, `sceCdGetToc`, `sceCdSeek`, `sceCdSearchFile`, `sceCdSync`, `sceCdStatus`-adjacent
+status calls) that **cannot be used during streaming**. Streaming is exclusive by spec.
+
+### Neutrino implication
+A conforming game issues no concurrent disk access during streaming — so **concurrency is ruled
+out as a cause of streamed-audio corruption** (e.g. Giants: Citizen Kabuto). neutrino was *more
+permissive* (it only rejected when a fill happened to be in flight); added `STREAM_REJECT` guards
+to all the libcdvd disk-access paths so streaming is exclusive, matching the spec. Raw data:
+`results/cc_stream_iop.txt`.
+
+---
+
+## Finding 14: Drive Status During Streaming — Firmware Split (Run 15)
+
+`sceCdSync` / `sceCdStatus` return a **fixed** state during streaming (the stream runs on a
+separate path, invisible to the command interface) — and that fixed state **changed between SDK
+revisions**:
+
+```
+during streaming, SDK <= v2.3.0 (<234) : sceCdSync(1) -> 1 (busy),  sceCdStatus -> 0x12 (Seek)
+during streaming, SDK >= v2.3.4 (>=234): sceCdSync(1) -> 0 (idle),  sceCdStatus -> 0x0A (Pause)
+sceCdGetReadPos = 0 and sceCdGetError = 0 in both eras.
+after sceCdStStop : sceCdStatus -> 0x06 (Read) on <=v1.65,  0x0A (Pause) on v2.02+
+```
+
+### Neutrino implication
+Spec-violating games (incl. multi-process EE+IOP titles) that poll these during streaming must
+see the same values a real PS2 of that era did. `cdvdman_emu` now returns the fixed state during
+streaming, selected per-game from the new `cdvdman.sdk` compatibility integer
+(`cdvdman_settings.sdk_revision`, M*100+m*10+p): `<234` → busy/Seek, else idle/Pause. The exact
+flip point in 231–233 is untested. Raw data: `results/st_status_iop.txt`.
+
+---
+
 ## Still Needed
 
 - **IOP SYNC_TIMEOUT on ioprp250/253/dnas280/dnas300/300_4/dnas300_2**: reentrant read from
   callback does not complete within 5 seconds on these versions. May indicate cdvdfsv interference
   or a version-specific reentrant read restriction. `sceCdStop()` recovers cdvdman state so
   subsequent ioman access still works, but the root cause is unknown.
-- **EE `cb_called_by_fio`**: whether `open("cdrom0:\\...")/read()` triggers `sceCdCallback`
-  needs a dedicated test run capturing that specific value across all versions.
+- **`cb_called_by_fio`**: answered on the IOP side in Run 12 — a `cdrom0:` `open()/read()`
+  (`ECS_IOOPS`) **does** fire `sceCdCallback` with `reason 1` (Read), all versions. Confirming the
+  same on the EE side across all versions is still open.
 - **ioprp224/ioprp23 EE search failure**: `sceCdSearchFile` returns 0 — PCSX2-specific gap
   or genuine firmware difference.
 - **Real hardware validation**: interrupt-context callback, thread priority behaviour, and

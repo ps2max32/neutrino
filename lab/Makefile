@@ -21,7 +21,8 @@ define cp_stm
 	cp $(IOPRP_SRC)/$(1)/$(2) $(ISO_DIR)/$(3)/CDVDSTM.IRX
 endef
 
-IOP_MODULES = iop/cdvd iop/memmap
+# iop/memmap no longer builds with the current ps2sdk (sysmem internals renamed)
+IOP_MODULES = iop/cdvd iop/stspec
 
 all:
 	$(foreach m,$(IOP_MODULES),$(MAKE) -C $(m) all;)
@@ -32,7 +33,8 @@ iso: all
 	printf 'BOOT2 = cdrom0:\\CDVD.ELF;1\nVER = 1.00\nVMODE = PAL\n' > $(ISO_DIR)/SYSTEM.CNF
 	cp ee/cdvd.elf $(ISO_DIR)/CDVD.ELF
 	cp iop/cdvd/cdvd.irx $(ISO_DIR)/CDVD.IRX
-	cp iop/memmap/memmap.irx $(ISO_DIR)/MEMMAP.IRX
+	-cp iop/memmap/memmap.irx $(ISO_DIR)/MEMMAP.IRX
+	cp iop/stspec/stspec.irx $(ISO_DIR)/STSPEC.IRX
 	# Versioned IOPRP folders — one per firmware version
 	$(call cp_ioprp,V140,v1.40,ioprp_43845.img)
 	$(call cp_ioprp,V146,v1.46,ioprp_78421.img)
@@ -89,6 +91,6 @@ IOPRP_VERS = V140 V146 V150 V160 V165 V202 V205 V210 V211 V213 V214 \
 clean:
 	$(foreach m,$(IOP_MODULES),$(MAKE) -C $(m) clean;)
 	$(MAKE) -C ee clean
-	rm -f $(ISO_DIR)/SYSTEM.CNF $(ISO_DIR)/CDVD.ELF $(ISO_DIR)/CDVD.IRX $(ISO_DIR)/MEMMAP.IRX $(ISO_DIR)/TEST.BIN
+	rm -f $(ISO_DIR)/SYSTEM.CNF $(ISO_DIR)/CDVD.ELF $(ISO_DIR)/CDVD.IRX $(ISO_DIR)/MEMMAP.IRX $(ISO_DIR)/STSPEC.IRX $(ISO_DIR)/TEST.BIN
 	rm -rf $(addprefix $(ISO_DIR)/,$(IOPRP_VERS)) $(ISO_DIR)/SUBDIR
 	rm -f $(ISO)

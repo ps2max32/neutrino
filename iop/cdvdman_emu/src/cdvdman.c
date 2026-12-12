@@ -7,6 +7,7 @@
 #include "internal.h"
 #include "xmodload.h"
 #include "cdvdman_read.h"
+#include "stream.h"
 #include "libcdvd-common.h"
 
 IRX_ID(MODNAME, 1, 1);
@@ -25,7 +26,6 @@ static unsigned int event_alarm_cb(void *args);
 struct cdvdman_cb_data
 {
     sceCdCBFunc user_cb;
-    StmCallback_t stm0_cb;
     int reason;
 };
 
@@ -99,29 +99,6 @@ sceCdlLOCCD *sceCdIntToPos(u32 i, sceCdlLOCCD *p)
     p->minute = (mi / 10) * 16 + mi - (mi / 10) * 10;
 
     return p;
-}
-
-//-------------------------------------------------------------------------
-StmCallback_t cdvdman_read_set_stm0_callback(StmCallback_t func)
-{
-    int oldstate;
-    StmCallback_t old_func;
-
-    M_DEBUG("%s(0x%X)\n", __FUNCTION__, func);
-
-    if (sceCdSync(1)) {
-        M_DEBUG("%s(0x%X) cdvd busy, failed to set callback\n", __FUNCTION__, func);
-        return NULL;
-    }
-
-    CpuSuspendIntr(&oldstate);
-
-    old_func = cb_data.stm0_cb;
-    cb_data.stm0_cb = func;
-
-    CpuResumeIntr(oldstate);
-
-    return old_func;
 }
 
 //-------------------------------------------------------------------------
@@ -333,12 +310,6 @@ static unsigned int event_alarm_cb(void *args)
         cb_data->user_cb(cb_data->reason);
     }
 
-    // Callback streaming (cdvdstm)
-    // - is likely to start another read
-    if (cb_data->stm0_cb != NULL) {
-        cb_data->stm0_cb();
-    }
-
     // Wakeup threads
     iSetEventFlag(cdvdman_stat.intr_ef, CDVDEF_CB_DONE|CDVDEF_STM_DONE);
 
@@ -388,6 +359,7 @@ int _start(int argc, char **argv)
 
     // start cdvdman threads
     cdvdman_read_init();
+    stm_module_init();
 
     // register cdrom device driver
     cdvdman_initdev();
@@ -420,9 +392,4 @@ int _shutdown(void)
 int _dummy(void)
 {
     return 1;
-}
-
-// cdvdstm's last export (src/exports.ilb): streaming is not emulated
-void _cdvdstm_none(void)
-{
 }

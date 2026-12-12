@@ -18,24 +18,6 @@ typedef struct
 
 typedef struct
 {
-    u32 lsn;
-    u32 sectors;
-    void *buf;
-    int cmd;
-    sceCdRMode mode;
-    u32 pad;
-} RpcCdvdStream_t;
-
-typedef struct
-{
-    u32 bufmax;
-    u32 bankmax;
-    void *buf;
-    u32 pad;
-} RpcCdvdStInit_t;
-
-typedef struct
-{
     u32 lsn;      // sector location to start reading from
     u32 sectors;  // number of sectors to read
     void *buf;    // buffer address to read to ( bit0: 0=EE, 1=IOP )
@@ -51,15 +33,12 @@ typedef struct
     u8 buf2[64];
 } cdvdfsv_readee_t;
 
-static sceCdRMode cdvdfsv_Stmode;
 
 static SifRpcServerData_t cdvdNcmds_rpcSD;
 static u8 cdvdNcmds_rpcbuf[1024];
 
 static void *cbrpc_cdvdNcmds(int fno, void *buf, int size);
 static inline int cdvd_readee(RpcCdvd_t *r);
-static inline int cdvdSt_read(RpcCdvdStream_t *St);
-static inline int cdvd_Stsubcmdcall(void *buf);
 static inline int cdvd_readiopm(RpcCdvd_t *r);
 static inline int cdvd_readchain(RpcCdvdchain_t *ch);
 static inline int rpcNCmd_cdreadDiskID(void *buf);
@@ -291,45 +270,6 @@ static inline int cdvd_readee(RpcCdvd_t *r)
     return nbytes;
 }
 #endif
-//-------------------------------------------------------------------------
-static inline int cdvdSt_read(RpcCdvdStream_t *St)
-{
-    u32 err;
-    int r, rpos, remaining;
-    void *ee_addr;
-
-    //M_DEBUG("%s\n", __FUNCTION__);
-
-    for (rpos = 0, ee_addr = St->buf, remaining = St->sectors; remaining > 0; ee_addr += r * 2048, rpos += r, remaining -= r) {
-        if ((r = sceCdStRead(remaining, (void *)((u32)ee_addr | 0x80000000), 0, &err)) < 1)
-            break;
-    }
-
-    return (rpos & 0xFFFF) | (err << 16);
-}
-
-//-------------------------------------------------------------------------
-static inline int cdvd_Stsubcmdcall(void *buf)
-{ // call a Stream Sub function (below) depending on stream cmd sent
-    RpcCdvdStream_t *St = (RpcCdvdStream_t *)buf;
-    RpcCdvdStInit_t *Si = (RpcCdvdStInit_t *)buf;
-
-    M_DEBUG("%s cmd=%d\n", __FUNCTION__, St->cmd);
-
-    switch (St->cmd) {
-        case CDVD_ST_CMD_START:  return sceCdStStart(St->lsn, &cdvdfsv_Stmode);
-        case CDVD_ST_CMD_READ:   return cdvdSt_read(St);
-        case CDVD_ST_CMD_STOP:   return sceCdStStop();
-        case CDVD_ST_CMD_SEEK:   return sceCdStSeek(St->lsn);
-        case CDVD_ST_CMD_INIT:   return sceCdStInit(Si->bufmax, Si->bankmax, Si->buf);
-        case CDVD_ST_CMD_STAT:   return sceCdStStat();
-        case CDVD_ST_CMD_PAUSE:  return sceCdStPause();
-        case CDVD_ST_CMD_RESUME: return sceCdStResume();
-        case CDVD_ST_CMD_SEEKF:  return sceCdStSeekF(St->lsn);
-    };
-
-    return 0;
-}
 
 static inline int cdvd_readiopm(RpcCdvd_t *r)
 {
@@ -454,7 +394,8 @@ static void *cbrpc_cdvdNcmds(int fno, void *buf, int size)
             result = sceCdPause();
             break;
         case CD_NCMD_STREAM:
-            result = cdvd_Stsubcmdcall(buf);
+            // The EE stream engine, in cdvdman_emu (lab/STREAMING.md)
+            result = cdvdman_stm_ee((const u32 *)buf);
             break;
         case CD_NCMD_READIOPMEM:
             result = cdvd_readiopm((RpcCdvd_t *)buf);

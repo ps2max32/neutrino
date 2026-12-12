@@ -27,6 +27,11 @@ struct cdvdman_settings_common
         u8 disk_id[5];
         u64 disk_id_int; // 8 bytes, but that's ok for compare reasons
     };
+
+    // The module version of the CDVDMAN neutrino replaces (0x0214 is IOPRP 2.24's,
+    // lab/CDVDMAN.md); 0 = not known. Selects the behaviour that differs per
+    // version (lab/STREAMING.md). ee_core sets it at each IOP reboot.
+    u16 cdvd_ver;
 } __attribute__((packed));
 
 #endif
