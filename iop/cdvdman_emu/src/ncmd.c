@@ -253,9 +253,9 @@ int sceCdSeek_internal(u32 lsn, enum ECallSource source)
         }
     }
 
-    // Notify external irx that sceCdSeek has finished
+    // From a game: the drive does it, and calls the callback when done
     if (source == ECS_EXTERNAL)
-        cdvdman_cb_event(SCECdFuncSeek);
+        return cdvdman_ncmd(SCECdFuncSeek, lsn);
 
     return 1;
 }
@@ -272,9 +272,9 @@ int sceCdStandby_internal(enum ECallSource source)
     cdvdman_stat.err = SCECdErNO;
     cdvdman_stat.status = SCECdStatPause;
 
-    // Notify external irx that sceCdStandby has finished
+    // From a game: the drive does it, and calls the callback when done
     if (source == ECS_EXTERNAL)
-        cdvdman_cb_event(SCECdFuncStandby);
+        return cdvdman_ncmd(SCECdFuncStandby, 0);
 
     return 1;
 }
@@ -295,9 +295,9 @@ int sceCdStop_internal(enum ECallSource source)
 
     cdvdman_stat.status = SCECdStatStop;
 
-    // Notify external irx that sceCdStop has finished
+    // From a game: the drive does it, and calls the callback when done
     if (source == ECS_EXTERNAL)
-        cdvdman_cb_event(SCECdFuncStop);
+        return cdvdman_ncmd(SCECdFuncStop, 0);
 
     return 1;
 }
@@ -318,9 +318,9 @@ int sceCdPause_internal(enum ECallSource source)
 
     cdvdman_stat.status = SCECdStatPause;
 
-    // Notify external irx that sceCdPause has finished
+    // From a game: the drive does it, and calls the callback when done
     if (source == ECS_EXTERNAL)
-        cdvdman_cb_event(SCECdFuncPause);
+        return cdvdman_ncmd(SCECdFuncPause, 0);
 
     return 1;
 }

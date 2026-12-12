@@ -240,9 +240,9 @@ static int cb_timer_intr(void *args)
  * ALARM_CB compatibility flag, the alarm is used.
  *
  * One callback at a time, as the drive does one command at a time: besides
- * the read thread, a game's thread calls this for its N-commands (seek,
- * pause, stop, standby, break), e.g. a sound driver that streams from the
- * disc (Onimusha 2). The callback's data and timer are shared.
+ * the read thread (reads, and seek, pause, stop and standby, which the drive
+ * does as well), a game's thread calls this for break and GetToc. The
+ * callback's data and timer are shared.
  */
 void cdvdman_cb_event(int reason)
 {

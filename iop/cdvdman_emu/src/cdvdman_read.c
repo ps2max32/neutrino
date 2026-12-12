@@ -210,6 +210,55 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
     return total;
 }
 
+// The time a seek to lsn takes on the drive, in clocks; the drive then reads
+// ahead from lsn, so a read there reads through
+static u32 drive_seek_clocks(u32 lsn)
+{
+    iop_sys_clock_t sysclock;
+    u64 clock_now;
+    u32 total;
+
+    GetSystemTime(&sysclock);
+    clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
+
+    total = usec_to_clocks(seek_usec(drive_started ? next_read_lsn : 0, lsn));
+    buffered_base = 0;
+    drive_paused = 0;
+    clock_fill_start = clock_now + total;
+    drive_started = 1;
+    next_read_lsn = lsn;
+
+    M_DEBUG("    %s lsn=%lu: %lu clocks\n", __FUNCTION__, lsn, total);
+    return total;
+}
+
+// An N-command on the drive, then its callback (as the drive's interrupt)
+static void cdvdman_ncmd_exec(const cdvdman_read_t *req)
+{
+    u32 clocks = 0;
+
+    if (req->cmd == SCECdFuncSeek) {
+        cdvdman_stat.status = SCECdStatSeek;
+        if ((cdvdman_settings.flags & CDVDMAN_COMPAT_FAST_READ) == 0)
+            clocks = drive_seek_clocks(req->lba);
+    }
+    if (clocks >= 1000) {
+        iop_sys_clock_t TargetTime;
+
+        TargetTime.hi = 0;
+        TargetTime.lo = clocks;
+        ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
+        SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
+        WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+    }
+    cdvdman_stat.status = (req->cmd == SCECdFuncStop) ? SCECdStatStop : SCECdStatPause;
+
+    // The drive is free before the callback: it may issue the next command
+    sync_flag_locked = 0;
+    SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED);
+    cdvdman_cb_event(req->cmd);
+}
+
 //-------------------------------------------------------------------------
 static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
 {
@@ -392,6 +441,11 @@ static void cdvdman_read_thread(void *args)
 
         M_DEBUG("  %s() [%d, %d, %d, %08x, %d]\n", __FUNCTION__, (int)req.lba, (int)req.sectors, (int)req.sector_size, (int)req.buf, (int)req.source);
 
+        if (req.cmd != 0) {
+            cdvdman_ncmd_exec(&req);
+            continue;
+        }
+
         cdvdman_stat.status = SCECdStatRead;
         if (((u32)(req.buf)&3) || (req.sector_size != 2048))
             cdvdman_read_sectors_bounce(req.lba, req.sectors, req.sector_size, req.buf);
@@ -489,6 +543,7 @@ static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mod
         cdvdman_stat.req.buf = buf;
         cdvdman_stat.req.source = source;
         cdvdman_stat.req.owner = owner;
+        cdvdman_stat.req.cmd = 0;
     }
     CpuResumeIntr(OldState);
 
@@ -502,6 +557,39 @@ static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mod
         SignalSema(cdrom_rthread_sema);
     //M_DEBUG("%s: waking up thread...done\n", __FUNCTION__);
 
+    return 1;
+}
+
+//-------------------------------------------------------------------------
+int cdvdman_ncmd(int func, u32 lsn)
+{
+    int OldState;
+    int intct = QueryIntrContext();
+
+    M_DEBUG("%s(%d, %d) ic=%d\n", __FUNCTION__, func, (int)lsn, intct);
+
+    CpuSuspendIntr(&OldState);
+    if (shutdown_locked || sync_flag_locked) {
+        CpuResumeIntr(OldState);
+        return 0;
+    }
+    if (intct)
+        iClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_MAN_UNLOCKED);
+    else
+        ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_MAN_UNLOCKED);
+    sync_flag_locked = 1;
+    cdvdman_stat.req.lba = lsn;
+    cdvdman_stat.req.sectors = 0;
+    cdvdman_stat.req.buf = NULL;
+    cdvdman_stat.req.source = ECS_EXTERNAL;
+    cdvdman_stat.req.cmd = func;
+    cdvdman_stat.req.owner = NULL;
+    CpuResumeIntr(OldState);
+
+    if (intct)
+        iSignalSema(cdrom_rthread_sema);
+    else
+        SignalSema(cdrom_rthread_sema);
     return 1;
 }
 

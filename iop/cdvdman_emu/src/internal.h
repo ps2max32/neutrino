@@ -43,6 +43,7 @@ typedef struct
     void *buf;
     enum ECallSource source;
     void *owner; // ECS_STREAMING: the stream engine
+    int cmd; // 0 = a read, else the SCECdFunc* of an N-command (seek, standby, stop, pause)
 } cdvdman_read_t;
 
 typedef struct
