@@ -15,7 +15,8 @@
 # declare them, and ld.lld makes the import tables from ILB files: the first one
 # that lists a name provides it. In this order: IOP_IMPORTS_FIRST, the exports
 # of neutrino's modules (iop/*/src/exports.ilb), then ps2sdk's IOP headers
-# (made by maxsdk's mkilb.py into <OUT>/ilb).
+# (made by maxsdk's mkilb.py into <OUT>/ilb), then the maxsdk modules neutrino
+# loads (sio2hub).
 #
 # PS2MAX is the ps2max tree: its LLVM and maxsdk, and ps2sdk's IOP headers.
 
@@ -43,7 +44,7 @@ IOP_OBJS_DIR := $(OUT)/obj/$(IOP_BIN:.irx=)$(if $(filter 1,$(DEBUG)),.debug)/
 DIR_GUARD     = @mkdir -p $(@D)
 
 IOP_LINK      := $(addprefix $(IOP_OBJS_DIR),$(IOP_OBJS))
-NEUTRINO_ILBS := $(sort $(wildcard $(NEUTRINO_IOP)/*/src/exports.ilb))
+NEUTRINO_ILBS := $(sort $(wildcard $(NEUTRINO_IOP)/*/src/exports.ilb)) $(MAXSDK)/iop/sio/sio2hub/src/exports.ilb
 IOP_ILBS       = $(IOP_IMPORTS_FIRST:%=$(IOP_ILB_DIR)/%.ilb) @$(IOP_ILB_RSP) $(NEUTRINO_ILBS)
 IOP_LINK_FLAGS = -Wl,--gc-sections $(IOP_LDFLAGS) $(if $(IOP_EXPORTS),-Wl$(iop_comma)--irx-export=$(abspath $(IOP_EXPORTS))) $(IOP_ILBS)
 BUILD_DEPS     = Makefile $(NEUTRINO_IOP)/Rules.make $(MAXSDK)/iop/iop.mk

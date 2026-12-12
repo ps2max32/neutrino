@@ -61,7 +61,6 @@ MemoryCard memcards[MCEMU_PORTS] = {{0}, {0}};                                  
 void *pFastBuf = NULL;                                                               /* Pointer to Fast I/O buffer */
 
 PtrRegisterLibraryEntires pRegisterLibraryEntires; /* Pointer to RegisterLibraryEntires routine */
-Sio2McProc pSio2man25, pSio2man51;                 /* Pointers to SIO2MAN routines */
 Sio2McProc2 psio2_mc_transfer_init, psio2_transfer_reset;
 void (*pSio2man67)();
 

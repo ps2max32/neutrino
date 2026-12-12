@@ -8,6 +8,9 @@ env = ["LE"]
 file = "fileXio.irx"
 env = ["LE"]
 [[module]]
+file = "sio2hub.irx"
+env = ["LE", "EE"]
+[[module]]
 file = "mmceman.irx"
 env = ["LE"]
 

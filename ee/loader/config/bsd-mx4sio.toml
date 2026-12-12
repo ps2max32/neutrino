@@ -6,5 +6,8 @@ depends = ["i_bdm"]
 
 # Modules to load
 [[module]]
+file = "sio2hub.irx"
+env = ["LE", "EE"]
+[[module]]
 file = "mx4sio_bd_mini.irx"
 env = ["LE", "EE"]
