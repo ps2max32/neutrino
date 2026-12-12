@@ -6,5 +6,5 @@
 	url = https://github.com/sahlberg/unfs4.git
 [submodule "iop/mmce/mmceman"]
 	path = iop/mmce/mmceman
-	url = https://github.com/rickgaiser/mmceman.git
+	url = https://github.com/ps2max32/mmceman.git
 	branch = fhi
