@@ -5,6 +5,7 @@
 #include "internal.h"
 #include "device.h"
 #include "cdvdman_read.h"
+#include "stream.h"
 
 
 static int cdrom_rthread_sema;
@@ -401,6 +402,18 @@ static void cdvdman_read_thread(void *args)
 
         M_DEBUG("  %s() read done, callback and unlock...\n", __FUNCTION__);
 
+        if (req.source == ECS_STREAMING) {
+            int err = cdvdman_stat.err;
+
+            // A stream fill: the user callback per version, then its engine
+            if (stm_cb_per_fill())
+                cdvdman_cb_event(SCECdFuncRead);
+            else
+                cdvdman_read_unlock();
+            stm_fill_done(req.owner, err);
+            continue;
+        }
+
         // As tested on official IOPRP images from original BIOS to IOPRP300
         // All sceCdRead reads perform a callback
         // After (and during) this callback from interrupt, new reads can be issued
@@ -411,7 +424,25 @@ static void cdvdman_read_thread(void *args)
 }
 
 //-------------------------------------------------------------------------
+static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum ECallSource source, void *owner);
+
 int sceCdRead_internal(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum ECallSource source)
+{
+    return cdvdman_read_request(lsn, sectors, buf, mode, source, NULL);
+}
+
+int cdvdman_read_stream(u32 lsn, u32 sectors, void *buf, void *owner)
+{
+    return cdvdman_read_request(lsn, sectors, buf, NULL, ECS_STREAMING, owner);
+}
+
+void cdvdman_read_unlock(void)
+{
+    sync_flag_locked = 0;
+    SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED);
+}
+
+static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum ECallSource source, void *owner)
 {
     int OldState;
     u16 sector_size = 2048;
@@ -457,6 +488,7 @@ int sceCdRead_internal(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum E
         cdvdman_stat.req.sector_size = sector_size;
         cdvdman_stat.req.buf = buf;
         cdvdman_stat.req.source = source;
+        cdvdman_stat.req.owner = owner;
     }
     CpuResumeIntr(OldState);
 

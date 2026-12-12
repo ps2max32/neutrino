@@ -28,20 +28,6 @@
 
 #define MODNAME "cdvd_driver"
 
-struct SteamingData
-{
-    unsigned short int StBufmax;
-    unsigned short int StBankmax;
-    unsigned short int StBanksize;
-    unsigned short int StWritePtr;
-    unsigned short int StReadPtr;
-    unsigned short int StStreamed;
-    unsigned short int StStat;
-    unsigned short int StIsReading;
-    void *StIOP_bufaddr;
-    u32 Stlsn;
-};
-
 enum ECallSource {
     ECS_EXTERNAL = 0,
     ECS_SEARCHFILE,
@@ -56,13 +42,13 @@ typedef struct
     u16 sector_size;
     void *buf;
     enum ECallSource source;
+    void *owner; // ECS_STREAMING: the stream engine
 } cdvdman_read_t;
 
 typedef struct
 {
     int err;
     u8 status; // SCECdvdDriveState
-    struct SteamingData StreamingData;
     int intr_ef;
     int disc_type_reg; // SCECdvdMediaType
     cdvdman_read_t req; // Next requested read

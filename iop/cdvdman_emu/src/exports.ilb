@@ -79,7 +79,7 @@ E 073 _dummy
 E 074 sceCdPowerOff
 E 075 sceCdMmode
 E 076 _dummy
-E 077 sceCdStSeek
+E 077 sceCdStSeekF
 E 078 _dummy
 E 079 sceCdReadDiskID
 E 080 sceCdReadGUID
@@ -123,5 +123,6 @@ E 114 _dummy
 L cdvdstm
 V 0101
 F 0000
-# none of it is emulated: the last entry, named, makes the table its length
-E 004 _cdvdstm_none
+# neutrino's own: the EE stream engine, for cdvdfsv (the real CDVDFSV of
+# 2.60+ calls CDVDSTM through a devctl instead)
+E 004 cdvdman_stm_ee

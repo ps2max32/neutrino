@@ -63,6 +63,8 @@ enum CDIOC_CODE {
 };
 
 void *sceGetFsvRbuf2(int *size);
+// The EE stream: cdvdfsv's stream RPC request (20 bytes), its reply
+int cdvdman_stm_ee(const u32 *req);
 
 // Bits of the cdvdman interrupt event flag (returned by CDSC_GET_INTRFLAG)
 #define CDVDEF_MAN_UNLOCKED  0x0001 // cdvdman read lock released
