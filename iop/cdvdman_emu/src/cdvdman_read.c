@@ -458,6 +458,19 @@ static void cdvdman_read_thread(void *args)
 
         if (req.source == ECS_STREAMING) {
             int err = cdvdman_stat.err;
+            u32 end = fhi_get_lsn();
+
+            // A fill that runs past the end of the disc reads what is there
+            // and zeros after it. Without an error: the stream re-reads a
+            // failed fill forever, so the reader would never get the last
+            // sectors (Mace Griffin's last movie ends 6 sectors before the
+            // end of the disc). The game works on a PS2.
+            if (end != 0 && req.lba + req.sectors > end &&
+                (err == SCECdErEOM || err == SCECdErIPI)) {
+                u32 valid = req.lba < end ? end - req.lba : 0;
+                memset((u8 *)req.buf + valid * 2048, 0, (req.sectors - valid) * 2048);
+                err = cdvdman_stat.err = SCECdErNO;
+            }
 
             // A stream fill: the user callback per version, then its engine
             if (stm_cb_per_fill())
