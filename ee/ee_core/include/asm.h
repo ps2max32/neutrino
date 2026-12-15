@@ -15,5 +15,9 @@
 
 u32 Hook_SifSetDma(SifDmaTransfer_t *sdd, s32 len);
 void CleanExecPS2(void *epc, void *gp, int argc, char **argv);
+// Entry point for ExecPS2: sets the video mode vmode_mode (SetGsCrt), then jumps to vmode_epc
+void VmodeStart(void);
+extern int vmode_mode;
+extern u32 vmode_epc;
 
 #endif /* ASM */

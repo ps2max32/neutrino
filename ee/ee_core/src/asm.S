@@ -117,6 +117,46 @@ CleanExecPS2:
 
 .end CleanExecPS2
 
+/* Entry point for ExecPS2 when the game starts in another video mode: ExecPS2 has set the console's
+   own mode ("Initialize GS"); set vmode_mode (SetGsCrt(1, vmode_mode, 0)), then jump to the game's
+   entry vmode_epc, with the registers ExecPS2 gave (a0-a3, gp, sp). No stack, no gp. */
+.globl VmodeStart
+.ent VmodeStart
+VmodeStart:
+    move    $s0, $a0
+    move    $s1, $a1
+    move    $s2, $a2
+    move    $s3, $a3
+    lui     $t0, %hi(vmode_mode)
+    lw      $a1, %lo(vmode_mode)($t0)
+    addiu   $a0, $zero, 1
+    addiu   $a2, $zero, 0
+    addiu   $v1, $zero, 0x02        # SetGsCrt
+    syscall
+    nop
+    move    $a0, $s0
+    move    $a1, $s1
+    move    $a2, $s2
+    move    $a3, $s3
+    por     $s0, $zero, $zero
+    por     $s1, $zero, $zero
+    por     $s2, $zero, $zero
+    por     $s3, $zero, $zero
+    por     $v0, $zero, $zero
+    por     $v1, $zero, $zero
+    lui     $t0, %hi(vmode_epc)
+    lw      $t0, %lo(vmode_epc)($t0)
+    jr      $t0
+    nop
+.end VmodeStart
+
+.data
+.globl vmode_mode
+vmode_mode: .word 2
+.globl vmode_epc
+vmode_epc:  .word 0
+.text
+
 .ent InitRegsExecPS2
 InitRegsExecPS2:
     /* Erase all registers, so that all games will have the same boot state regardless of whatever OPL was doing.
