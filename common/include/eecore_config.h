@@ -29,6 +29,8 @@ typedef struct
 #define EECORE_FLAG_GSM_NO_576P (1<<2) // GSM: BIOS < 2.10 = no 576p support
 #define EECORE_FLAG_LOGO_PATCH  (1<<3) // PS2LOGO: apply region patch (console region ≠ game region)
 #define EECORE_FLAG_LOGO_PAL    (1<<4) // PS2LOGO: force PAL mode (only meaningful if LOGO_PATCH set)
+#define EECORE_FLAG_VMODE_NTSC  (1<<5) // Start the game in NTSC (game region ≠ console region)
+#define EECORE_FLAG_VMODE_PAL   (1<<6) // Start the game in PAL  (game region ≠ console region)
 
 enum EECORE_GSM_VMODE
 {

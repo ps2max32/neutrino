@@ -119,6 +119,18 @@ int main(int argc, char **argv)
             FlushCache(INVALIDATE_ICACHE);
 
             services_exit();
+
+            // A game of the other region starts in its own region's video mode, as on a console of
+            // that region: some games measure the vsync before they set their mode (Spyro: Enter the
+            // Dragonfly, NTSC, calibrates its clock against it: on a PAL console its game time ran
+            // 50/60 too slow). ExecPS2 sets the console's own mode again ("Initialize GS"), so the
+            // mode is set after it, by VmodeStart, which then jumps to the game.
+            if (eec.flags & (EECORE_FLAG_VMODE_NTSC | EECORE_FLAG_VMODE_PAL)) {
+                vmode_mode = (eec.flags & EECORE_FLAG_VMODE_PAL) ? 3 : 2;
+                vmode_epc  = elf.epc;
+                FlushCache(WRITEBACK_DCACHE);
+                CleanExecPS2((void *)VmodeStart, (void *)elf.gp, argc, argv);
+            }
             CleanExecPS2((void *)elf.epc, (void *)elf.gp, argc, argv);
         }
 

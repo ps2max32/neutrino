@@ -962,46 +962,59 @@ int main(int argc, char *argv[])
     }
 
     /*
-     * PS2 Logo: determine region and whether a patch is needed.
+     * Region of the console and of the game: for the video mode at the game's start and for the PS2 logo.
      * Must be done before copying settings so flags are included in *set_ee_core.
      */
+    int consoleKnown = (romver[4] == 'E' || romver[4] == 'J' || romver[4] == 'A' ||
+                        romver[4] == 'C' || romver[4] == 'H');
+    int consolePAL   = (romver[4] == 'E');
+
+    // Determine game region from VMODE in already-loaded SYSTEM.CNF
+    int gameKnown = 0, gamePAL = 0;
+    char *vmode = strstr(system_cnf_data, "VMODE");
+    if (vmode) {
+        gamePAL   = (strstr(vmode, "PAL") != NULL);
+        gameKnown = 1;
+    }
+    // Fall back to GameID prefix
+    if (!gameKnown && sGameID[0]) {
+        if (!strncmp(sGameID, "SLES", 4) || // Sony Licensed Europe
+            !strncmp(sGameID, "SCES", 4) || // Sony CE Europe
+            !strncmp(sGameID, "SLED", 4) || // Sony Licensed Europe Demo
+            !strncmp(sGameID, "SCED", 4)) { // Sony CE Europe Demo
+            gamePAL = 1; gameKnown = 1;
+        } else if (!strncmp(sGameID, "SLUS", 4) || // Sony Licensed US
+                   !strncmp(sGameID, "SCUS", 4) || // Sony CE US
+                   !strncmp(sGameID, "SLPS", 4) || // Sony Licensed PS Japan
+                   !strncmp(sGameID, "SLPM", 4) || // Sony Licensed PS Media Japan
+                   !strncmp(sGameID, "SCPS", 4) || // Sony CE PS Japan
+                   !strncmp(sGameID, "SCAJ", 4) || // Sony CE Asia Japan
+                   !strncmp(sGameID, "SLAJ", 4) || // Sony Licensed Asia Japan
+                   !strncmp(sGameID, "SLKA", 4) || // Sony Licensed Korea
+                   !strncmp(sGameID, "PAPX", 4) || // Promotional Asia/Japan (promo, demos)
+                   !strncmp(sGameID, "SRPM", 4)) { // Special Retail Promo (limited/special editions)
+            gamePAL = 0; gameKnown = 1;
+        }
+    }
+
+    printf("Region: console=%s game=%s\n",
+           consoleKnown ? (consolePAL ? "PAL" : "NTSC") : "unknown",
+           gameKnown    ? (gamePAL    ? "PAL" : "NTSC") : "unknown");
+
+    /*
+     * Video mode at the game's start: a console's browser leaves the mode of its region set, and some
+     * games measure the vsync before they set their own mode (Spyro: Enter the Dragonfly calibrates its
+     * clock against it). Start a game of the other region in its own region's mode, as its console would.
+     */
+    if (consoleKnown && gameKnown && consolePAL != gamePAL) {
+        sys.eecore.flags |= gamePAL ? EECORE_FLAG_VMODE_PAL : EECORE_FLAG_VMODE_NTSC;
+        printf("Video mode at start: %s\n", gamePAL ? "PAL" : "NTSC");
+    }
+
+    /*
+     * PS2 Logo: whether a patch is needed.
+     */
     if (sys.bLogo) {
-        int consoleKnown = (romver[4] == 'E' || romver[4] == 'J' || romver[4] == 'A' ||
-                            romver[4] == 'C' || romver[4] == 'H');
-        int consolePAL   = (romver[4] == 'E');
-
-        // Determine game region from VMODE in already-loaded SYSTEM.CNF
-        int gameKnown = 0, gamePAL = 0;
-        char *vmode = strstr(system_cnf_data, "VMODE");
-        if (vmode) {
-            gamePAL   = (strstr(vmode, "PAL") != NULL);
-            gameKnown = 1;
-        }
-        // Fall back to GameID prefix
-        if (!gameKnown && sGameID[0]) {
-            if (!strncmp(sGameID, "SLES", 4) || // Sony Licensed Europe
-                !strncmp(sGameID, "SCES", 4) || // Sony CE Europe
-                !strncmp(sGameID, "SLED", 4) || // Sony Licensed Europe Demo
-                !strncmp(sGameID, "SCED", 4)) { // Sony CE Europe Demo
-                gamePAL = 1; gameKnown = 1;
-            } else if (!strncmp(sGameID, "SLUS", 4) || // Sony Licensed US
-                       !strncmp(sGameID, "SCUS", 4) || // Sony CE US
-                       !strncmp(sGameID, "SLPS", 4) || // Sony Licensed PS Japan
-                       !strncmp(sGameID, "SLPM", 4) || // Sony Licensed PS Media Japan
-                       !strncmp(sGameID, "SCPS", 4) || // Sony CE PS Japan
-                       !strncmp(sGameID, "SCAJ", 4) || // Sony CE Asia Japan
-                       !strncmp(sGameID, "SLAJ", 4) || // Sony Licensed Asia Japan
-                       !strncmp(sGameID, "SLKA", 4) || // Sony Licensed Korea
-                       !strncmp(sGameID, "PAPX", 4) || // Promotional Asia/Japan (promo, demos)
-                       !strncmp(sGameID, "SRPM", 4)) { // Special Retail Promo (limited/special editions)
-                gamePAL = 0; gameKnown = 1;
-            }
-        }
-
-        printf("Logo: console=%s game=%s\n",
-               consoleKnown ? (consolePAL ? "PAL" : "NTSC") : "unknown",
-               gameKnown    ? (gamePAL    ? "PAL" : "NTSC") : "unknown");
-
         // Enable logo if regions match (no patch needed),
         // or if both are known and differ (patch handles mismatch).
         // Skip logo if region cannot be determined to avoid showing the wrong one.
