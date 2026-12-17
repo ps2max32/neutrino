@@ -26,6 +26,9 @@ enum {
     STSPEC_DELAY,      // in: a0=usec (DelayThread on the IOP)
     STSPEC_READ_PLAIN, // in: a0=lsn a1=sectors  out: r (sceCdRead + sceCdSync), err, sums[]
     STSPEC_EXPORTS,    // out: r = cdvdman's export slots, err = its version
+    STSPEC_STATE,      // what a game can poll, in: a0 = also sceCdSync(17)
+                       // out: r = sceCdStatus, sums = sceCdSync(1), sceCdDiskReady(1), sceCdSync(17)
+    STSPEC_READ_ASYNC, // in: a0=lsn a1=sectors  out: r (sceCdRead, not waited for)
 };
 
 // cdvdman export slots: a version without the slot has no such function

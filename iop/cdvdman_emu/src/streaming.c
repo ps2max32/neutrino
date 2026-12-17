@@ -37,6 +37,7 @@ struct stm_profile
     u8 cb_per_fill;       // sceCdCallback gets SCECdFuncRead for every fill (up to 2.55)
     u8 cb_break_at_stop;  // Stop that breaks a fill gives SCECdFuncBreak (2.02+)
     u8 err_stopped;       // Read on a stopped, empty stream: error 273 (2.34+)
+    u8 full_rereads;      // A full stream keeps the drive reading (up to 2.30)
 };
 
 static struct stm_profile profile;
@@ -148,6 +149,20 @@ void stm_fill_done(void *owner, int err)
 int stm_cb_per_fill(void)
 {
     return profile.cb_per_fill;
+}
+
+// A stream runs: sceCdSync(17) is busy from Start to Stop or Pause
+int stm_running(void)
+{
+    return stm_iop.running || stm_ee.running;
+}
+
+// Up to 2.30 a full stream reads 16 sectors into a spare buffer, over and over,
+// until the reader frees a bank: the drive is busy from Start to Stop or Pause.
+// Nothing is read here for that, only the state a game can poll is the same.
+int stm_drive_busy(void)
+{
+    return profile.full_rereads && stm_running();
 }
 
 // Issue a fill of one bank at lsn into bank gp; 0 if the drive refused it
@@ -662,6 +677,7 @@ void stm_module_init(void)
     profile.cb_per_fill = v < 0x0220;
     profile.cb_break_at_stop = v >= 0x020d;
     profile.err_stopped = v >= 0x0216;
+    profile.full_rereads = v < 0x0216;
 
     event.attr = EA_MULTI;
     event.option = 0;

@@ -1,6 +1,8 @@
 cdvdman_IMPORTS_start
 I_sceCdRead
 I_sceCdSync
+I_sceCdDiskReady
+I_sceCdStatus
 I_sceCdGetError
 I_sceCdCallback
 I_sceCdStInit

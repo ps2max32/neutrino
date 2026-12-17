@@ -6,6 +6,7 @@
 
 #include "internal.h"
 #include "cdvdman_read.h"
+#include "stream.h"
 
 //-------------------------------------------------------------------------
 int sceCdSync(int mode)
@@ -19,6 +20,12 @@ int sceCdSync(int mode)
         while(1){DelayThread(10000);}
     }
 #endif
+
+    // Only the polling modes see a stream: waiting for one would never end
+    if (mode == 17 && cdvdman_settings.cdvd_ver != 0 && cdvdman_settings.cdvd_ver < 0x020b)
+        mode = 16; // up to IOPRP 1.60 only mode 1 polls
+    if ((mode == 1 && stm_drive_busy()) || (mode == 17 && stm_running()))
+        return 1; // Not completed
 
     if (!sync_flag_locked)
         return 0; // Completed
@@ -337,6 +344,9 @@ int sceCdDiskReady(int mode)
     cdvdman_stat.err = SCECdErNO;
 
     if (!cdvdman_cdinited)
+        return SCECdNotReady;
+
+    if (mode != 0 && stm_drive_busy())
         return SCECdNotReady;
 
     if (!sync_flag_locked)

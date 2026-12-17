@@ -173,6 +173,16 @@ static void *rpc_handler(int fno, void *buffer, int length)
             out->err = tab != NULL;
             break;
         }
+        case STSPEC_STATE:
+            out->sums[0] = sceCdSync(1);
+            out->sums[1] = sceCdDiskReady(1);
+            out->r = sceCdStatus();
+            out->sums[2] = in.a0 ? sceCdSync(17) : -1;
+            break;
+        case STSPEC_READ_ASYNC:
+            n = in.a1 > STSPEC_BUF_SECTORS ? STSPEC_BUF_SECTORS : in.a1;
+            out->r = sceCdRead(in.a0, n, g_dst, &mode);
+            break;
         case STSPEC_READ_PLAIN:
             n = in.a1 > STSPEC_BUF_SECTORS ? STSPEC_BUF_SECTORS : in.a1;
             out->r = sceCdRead(in.a0, n, g_dst, &mode);

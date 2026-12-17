@@ -6,6 +6,7 @@
 
 #include "internal.h"
 #include "cdvdman_read.h"
+#include "stream.h"
 
 static unsigned char cdvdman_media_changed = 1;
 
@@ -120,9 +121,19 @@ int sceCdApplySCmd(u8 cmd, const void *in, u16 in_size, void *out)
 //-------------------------------------------------------------------------
 int sceCdStatus(void)
 {
-    M_DEBUG("%s() = %d\n", __FUNCTION__, (int)cdvdman_stat.status);
+    int status = cdvdman_stat.status;
 
-    return (int)cdvdman_stat.status;
+    // Paused as far as a read is concerned, but the drive still reads
+    if (status == SCECdStatPause) {
+        if (stm_drive_busy())
+            status = SCECdStatSeek; // the same sectors, again and again
+        else if (cdvdman_drive_reads_ahead())
+            status = SCECdStatRead;
+    }
+
+    M_DEBUG("%s() = %d\n", __FUNCTION__, status);
+
+    return status;
 }
 
 //-------------------------------------------------------------------------

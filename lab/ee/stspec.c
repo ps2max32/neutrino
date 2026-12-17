@@ -120,6 +120,16 @@ static void cb_report(const char *name)
     out("ST %s cb=%d reasons=%s\n", name, o->r, s);
 }
 
+// sceCdSync(1) / sceCdDiskReady(1) / sceCdStatus / sceCdSync(17). The old versions
+// take mode 17 for a wait, which never ends during their streams ("w").
+static int state(const char *when, int sync17)
+{
+    stspec_out_t *o = iop(STSPEC_STATE, sync17, 0, 0);
+    out("ST state %s=%d/%d/%02x/%c\n", when, o->sums[0], o->sums[1], o->r,
+        sync17 ? (char)('0' + o->sums[2]) : 'w');
+    return o->sums[2];
+}
+
 void section_st_spec(u32 lsn)
 {
     stspec_out_t *o;
@@ -157,6 +167,24 @@ void section_st_spec(u32 lsn)
         o = iop(STSPEC_READ_PLAIN, lsn + pos, 64, 0);
         memcpy(&g_ref[pos], o->sums, 64 * 4);
     }
+
+    // T0 the state a game polls: around a read, and during a stream with room in
+    // its buffer and with a full one (B=32 K=4)
+    state("idle", 1);
+    iop(STSPEC_READ_ASYNC, lsn, 64, 0);
+    delay_ms(3);
+    int polls = state("read", 1);
+    delay_ms(300);
+    state("read_done", 1);
+    iop(STSPEC_INIT, 32, 4, 0);
+    iop(STSPEC_START, lsn, 0, 0);
+    delay_ms(3);
+    state("stream_fill", polls);
+    delay_ms(300);
+    state("stream_full", polls);
+    iop(STSPEC_STOP, 0, 0, 0);
+    delay_ms(50);
+    state("stream_stopped", 1);
 
     // T1 data: IOP stream, 8 blocking reads of 16 sectors, B=32 K=4
     iop(STSPEC_CB_RESET, 0, 0, 0);

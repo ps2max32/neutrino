@@ -109,7 +109,7 @@ sceCdCBFunc sceCdCallback(sceCdCBFunc func)
 
     M_DEBUG("%s(0x%X)\n", __FUNCTION__, func);
 
-    if (sceCdSync(1)) {
+    if (sync_flag_locked) {
         M_DEBUG("%s(0x%X) cdvd busy, failed to set callback\n", __FUNCTION__, func);
         return NULL;
     }
