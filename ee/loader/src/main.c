@@ -46,6 +46,7 @@ long long lseek64(int fd, long long offset, int whence);
 
 
 struct SModule mod_ee_core;
+struct SModule mod_spu2init = {.sFileName = "spu2init.irx"};
 
 void print_usage()
 {
@@ -707,6 +708,8 @@ int main(int argc, char *argv[])
         printf("ERROR: failed to load ee_core\n");
         return -1;
     }
+    if (module_load(&mod_spu2init) < 0)
+        printf("WARNING: the SPU2 keeps the launcher's settings\n");
     if (modlist_load(&drv.mod, (sys.bQuickBoot == 0) ? (MOD_ENV_LE | MOD_ENV_EE) : MOD_ENV_EE) < 0) {
         printf("ERROR: failed to load drv.mod\n");
         return -1;
@@ -766,6 +769,18 @@ int main(int argc, char *argv[])
         }
         if (modlist_get_by_name(&drv.mod, "fileXio.irx") != NULL)
             fileXioInit();
+    }
+
+    // An IOP reboot does not reset the SPU2, so it still has the launcher's
+    // settings: set it as a boot from disc leaves it. Only once: an IOP reboot by
+    // the game keeps the game's settings. The module does not stay resident.
+    if (mod_spu2init.pData != NULL) {
+        int rv = 0;
+        if (sys.bQuickBoot == 1)
+            sbv_patch_enable_lmb();
+        int id = SifExecModuleBuffer(mod_spu2init.pData, mod_spu2init.iSize, 0, NULL, &rv);
+        if (id < 0)
+            printf("WARNING: could not start %s (%d)\n", mod_spu2init.sFileName, id);
     }
 
     // Load EE_CORE settings
