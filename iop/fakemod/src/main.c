@@ -1,4 +1,6 @@
+#include <intrman.h>
 #include <loadcore.h>
+#include <sifcmd.h>
 #include <stdio.h>
 #include <sysclib.h>
 #include <xmodload.h>
@@ -314,6 +316,36 @@ static int Hook_ReferModuleStatus(int id, ModuleStatus *status)
 }
 
 //--------------------------------------------------------------
+/*
+ * The EE's sceSifInitRpc after an IOP reboot: it sends SIF_CMD_INIT_CMD with
+ * opt = 1 and waits until the IOP has set its software register 0. The IOP's
+ * SIFCMD does that once, when its sceSifInitRpc starts, and after a reboot by
+ * ee_core that went to ee_core. This handler does it again for the game.
+ *
+ * Only for opt = 1: opt = 0 (the EE's packet buffer) is not sent, because
+ * ee_core leaves SIF_SYSREG_SUBADDR set; the EE then sends SIF_CMD_CHANGE_SADDR.
+ * SIFCMD's own handler only sets an event flag, which was already set.
+ */
+#define SIFCMD_SET_SREG 0x80000001
+#define SIFCMD_INIT     0x80000002
+
+static void sif_init_cmd_handler(void *packet, void *harg)
+{
+    static struct
+    {
+        SifCmdHeader_t header;
+        int sreg, value;
+    } set_sreg __attribute__((aligned(16)));
+
+    if (((SifCmdHeader_t *)packet)->opt == 0)
+        return;
+
+    set_sreg.sreg  = 0; // SIF_SREG_RPCINIT
+    set_sreg.value = 1;
+    isceSifSendCmd(SIFCMD_SET_SREG, &set_sreg, sizeof(set_sreg), NULL, NULL, 0);
+}
+
+//--------------------------------------------------------------
 int _start(int argc, char **argv)
 {
     int i;
@@ -342,6 +374,12 @@ int _start(int argc, char **argv)
             M_DEBUG("  %12s | %-14s | 0x%3x | %3d | %2d | 0x%x\n", fm->fname, fm->name, fm->version, fm->returnLoad, fm->returnStart, fm->prop);
         }
     }
+
+    // ee_core has initialised SIFCMD and SIFRPC: the next one is the game
+    int oldstate;
+    CpuSuspendIntr(&oldstate);
+    sceSifAddCmdHandler(SIFCMD_INIT, sif_init_cmd_handler, NULL);
+    CpuResumeIntr(oldstate);
 
     iop_library_t * lib_modload = ioplib_getByName("modload\0");
     org_LoadStartModule  = ioplib_hookExportEntry(lib_modload,  7, Hook_LoadStartModule);

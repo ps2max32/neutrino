@@ -458,7 +458,9 @@ static int Hook_SifSetReg(u32 register_num, int register_value)
         return 0;
     } else if (set_reg_hook == 2 && register_num == SIF_SYSREG_RPCINIT && register_value == 0) {
         set_reg_hook--;
-        return 0;
+        // Not ignored: the game's sceSifInitRpc must do its handshake with the IOP, which sets
+        // the game's own SIF software register 0 (fakemod answers it). Roland Garros 2002 waits
+        // for that register itself.
     } else if (set_reg_hook == 1 && register_num == SIF_SYSREG_SUBADDR && register_value == (int)NULL) {
         set_reg_hook--;
         if (eec.flags & EECORE_FLAG_UNHOOK) {
