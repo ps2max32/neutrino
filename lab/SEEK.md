@@ -53,6 +53,11 @@ layer 1 starts at the inside as well). Files are in `results/seek/`:
   sectors. A read that continues where the previous one ended gets those
   sectors at once. When the buffer is full the drive pauses, and going on
   after that costs CD 11 ms, DVD 30 ms.
+- **The same single sector again** (lines `seek from <lsn> +0`): DVD 1.2 ms,
+  from the buffer; CD 13-35 ms, a seek. The sector before it (`-1`) costs a
+  seek on both. The last sector of a longer read again: CD 22 ms on average
+  (203 times in the Quake III replay). Not measured on a DVD; the model takes
+  a seek.
 - **Spin-up**: 1.2-2.2 s after `sceCdStop`, 0.2 s after `sceCdStandby`.
 - Not in the model: streams of small reads hiccup by 22-42 ms twice per 64
   sectors.

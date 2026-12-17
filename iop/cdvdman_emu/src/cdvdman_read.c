@@ -146,6 +146,7 @@ static u32 buffered_base;  // sectors read ahead at clock_fill_start
 static u64 clock_fill_start; // since when it reads ahead (when not paused)
 static int drive_paused;   // the buffer was full: it waits until it is empty
 static int drive_started;
+static u32 last_sectors;   // sectors of the previous read
 
 // The time this read takes on the drive, in clocks, and the time per sector
 // at its place: what is more than the sectors' read time (a seek) comes
@@ -175,7 +176,10 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
         }
     }
 
-    if (drive_started && lsn >= next_read_lsn && lsn - next_read_lsn < READ_AHEAD_SECTORS) {
+    // On a DVD the same single sector again comes from the drive's buffer; on
+    // a CD it costs a seek (lab/SEEK.md)
+    int again = !media_is_cd() && drive_started && last_sectors == 1 && lsn + 1 == next_read_lsn;
+    if (again || (drive_started && lsn >= next_read_lsn && lsn - next_read_lsn < READ_AHEAD_SECTORS)) {
         // Read through, from the read-ahead's first sector to this read's last
         u32 needed = lsn - next_read_lsn + sectors;
         if (needed <= buffered) {
@@ -206,6 +210,7 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
 
     drive_started = 1;
     next_read_lsn = lsn + sectors;
+    last_sectors = sectors;
 
     M_DEBUG("    %s lsn=%lu sectors=%u: %lu clocks, %lu per sector\n", __FUNCTION__, lsn, sectors, total, cps);
     return total;
@@ -242,6 +247,7 @@ static u32 drive_seek_clocks(u32 lsn)
     clock_fill_start = clock_now + total;
     drive_started = 1;
     next_read_lsn = lsn;
+    last_sectors = 0;
 
     M_DEBUG("    %s lsn=%lu: %lu clocks\n", __FUNCTION__, lsn, total);
     return total;
