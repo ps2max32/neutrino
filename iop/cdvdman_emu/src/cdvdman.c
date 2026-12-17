@@ -205,6 +205,7 @@ static int cb_timer = -1;
 static int cb_timer_irq;
 
 static volatile int cb_timer_armed;
+#define CB_TIMER_CHECK 36864 // 1ms of the 36.864MHz system clock
 
 // Acknowledge the timer's interrupt request in the interrupt controller
 static void cb_timer_ack(void)
@@ -224,6 +225,18 @@ static int cb_timer_intr(void *args)
     cb_timer_armed = 0;
     event_alarm_cb(args);
     return 1;
+}
+
+// The timer's interrupt request can get lost on a real PS2. The timer's status
+// then keeps saying that the compare value was reached, and it makes no new
+// request until that status is read, so the callback would never come. Read it
+// for as long as the callback has not come; the timer, which repeats, then
+// makes a new request 100us later. The callback itself is not called from here
+static unsigned int cb_timer_check(void *args)
+{
+    if (cb_timer_armed)
+        GetTimerStatus(cb_timer);
+    return CB_TIMER_CHECK;
 }
 
 //--------------------------------------------------------------
@@ -247,6 +260,7 @@ static int cb_timer_intr(void *args)
 void cdvdman_cb_event(int reason)
 {
     iop_sys_clock_t callback_delay = {0,0};
+    iop_sys_clock_t check_delay = {CB_TIMER_CHECK,0};
 
     WaitSema(cdvdman_cbsema);
 
@@ -270,6 +284,7 @@ void cdvdman_cb_event(int reason)
         EnableIntr(cb_timer_irq);
         // Interrupt at the compare value (repeat, as timrman does it); the handler stops it
         SetTimerMode(cb_timer, (1 << 6) | (1 << 4) | (1 << 3));
+        SetAlarm(&check_delay, &cb_timer_check, NULL);
     } else {
         SetAlarm(&callback_delay, &event_alarm_cb, &cb_data);
     }
@@ -279,6 +294,7 @@ void cdvdman_cb_event(int reason)
     if (cb_timer >= 0) {
         int oldstate;
 
+        CancelAlarm(&cb_timer_check, NULL);
         DisableIntr(cb_timer_irq, &oldstate);
         ReleaseIntrHandler(cb_timer_irq);
         FreeHardTimer(cb_timer);
