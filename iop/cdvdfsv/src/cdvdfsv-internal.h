@@ -31,6 +31,7 @@ extern void sysmemSendEE(void *src0, void *dst0, int size0);
 extern int sceCdChangeThreadPriority(int priority);
 
 extern u8 *cdvdfsv_buf;
+extern int fsv_ver; // module version of the CDVDFSV neutrino replaces
 extern int cdvdfsv_size;
 extern int cdvdfsv_sectors;
 

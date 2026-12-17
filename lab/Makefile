@@ -22,7 +22,7 @@ define cp_stm
 endef
 
 # iop/memmap no longer builds with the current ps2sdk (sysmem internals renamed)
-IOP_MODULES = iop/cdvd iop/stspec
+IOP_MODULES = iop/cdvd iop/stspec iop/rdtrace
 
 all:
 	$(foreach m,$(IOP_MODULES),$(MAKE) -C $(m) all;)
@@ -35,6 +35,7 @@ iso: all
 	cp iop/cdvd/cdvd.irx $(ISO_DIR)/CDVD.IRX
 	-cp iop/memmap/memmap.irx $(ISO_DIR)/MEMMAP.IRX
 	cp iop/stspec/stspec.irx $(ISO_DIR)/STSPEC.IRX
+	cp iop/rdtrace/rdtrace.irx $(ISO_DIR)/RDTRACE.IRX
 	# Versioned IOPRP folders — one per firmware version
 	$(call cp_ioprp,V140,v1.40,ioprp_43845.img)
 	$(call cp_ioprp,V146,v1.46,ioprp_78421.img)

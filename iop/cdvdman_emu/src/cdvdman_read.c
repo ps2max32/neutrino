@@ -146,6 +146,7 @@ static u32 buffered_base;  // sectors read ahead at clock_fill_start
 static u64 clock_fill_start; // since when it reads ahead (when not paused)
 static int drive_paused;   // the buffer was full: it waits until it is empty
 static int drive_started;
+static u32 last_sectors;   // sectors of the previous read
 
 // The time this read takes on the drive, in clocks, and the time per sector
 // at its place: what is more than the sectors' read time (a seek) comes
@@ -175,7 +176,10 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
         }
     }
 
-    if (drive_started && lsn >= next_read_lsn && lsn - next_read_lsn < READ_AHEAD_SECTORS) {
+    // On a DVD the same single sector again comes from the drive's buffer; on
+    // a CD it costs a seek (lab/SEEK.md)
+    int again = !media_is_cd() && drive_started && last_sectors == 1 && lsn + 1 == next_read_lsn;
+    if (again || (drive_started && lsn >= next_read_lsn && lsn - next_read_lsn < READ_AHEAD_SECTORS)) {
         // Read through, from the read-ahead's first sector to this read's last
         u32 needed = lsn - next_read_lsn + sectors;
         if (needed <= buffered) {
@@ -193,6 +197,7 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
             clock_fill_start = clock_now + total;
         }
     } else {
+        cdvdman_stat.status = SCECdStatSeek;
         // Seek from where the drive is now
         u32 from = drive_started ? next_read_lsn + buffered : 0;
         total = usec_to_clocks(seek_usec(from, lsn)) + sectors * cps;
@@ -205,9 +210,24 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
 
     drive_started = 1;
     next_read_lsn = lsn + sectors;
+    last_sectors = sectors;
 
     M_DEBUG("    %s lsn=%lu sectors=%u: %lu clocks, %lu per sector\n", __FUNCTION__, lsn, sectors, total, cps);
     return total;
+}
+
+// After a read the drive goes on until its buffer is full, then it pauses
+int cdvdman_drive_reads_ahead(void)
+{
+    iop_sys_clock_t sysclock;
+    u64 clock_now;
+
+    if ((cdvdman_settings.flags & CDVDMAN_COMPAT_FAST_READ) || !drive_started || drive_paused)
+        return 0;
+
+    GetSystemTime(&sysclock);
+    clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
+    return clock_now < clock_fill_start + (READ_AHEAD_SECTORS - buffered_base) * usec_to_clocks(usec_per_sector(next_read_lsn));
 }
 
 // The time a seek to lsn takes on the drive, in clocks; the drive then reads
@@ -227,6 +247,7 @@ static u32 drive_seek_clocks(u32 lsn)
     clock_fill_start = clock_now + total;
     drive_started = 1;
     next_read_lsn = lsn;
+    last_sectors = 0;
 
     M_DEBUG("    %s lsn=%lu: %lu clocks\n", __FUNCTION__, lsn, total);
     return total;
@@ -361,6 +382,7 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
             // Sleep until the required amount of time has been spent.
             WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
         }
+        cdvdman_stat.status = SCECdStatRead; // a seek ended before the first sectors
     }
 
     // If we had a read that went past the end of media, after reading what we can, set the end of media error.
@@ -402,10 +424,11 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
         sectors -= nsectors;
         nbytes = nsectors * sector_size;
 
-
-        // Copy the data for buffer.
-        // For any sector other than 2048 one sector at a time is copied.
-        memcpy((void *)((u32)buf + offset), bounce_buf, nbytes);
+        // Only the 2048 data bytes are known: what follows them in a 2328 or
+        // 2340-byte sector (EDC, ECC) is 0
+        memcpy((u8 *)buf + offset, bounce_buf, nsectors * 2048);
+        if (sector_size != 2048)
+            memset((u8 *)buf + offset + 2048, 0, sector_size - offset - 2048);
 
         // For these custom sizes we need to manually fix the header.
         // For 2340 we have 12bytes. 4 are position.
@@ -417,7 +440,7 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
             header[0] = p.minute;
             header[1] = p.second;
             header[2] = p.sector;
-            header[3] = 0; // p.track for cdda only non-zero
+            header[3] = 2; // mode 2, as all sectors of a PS2 CD
 
             // Subheader and copy of subheader.
             header[4] = header[8] = 0;

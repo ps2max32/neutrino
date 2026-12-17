@@ -495,6 +495,101 @@ Identical cdvdman imports to v280 (32 functions). 6 exports.
 
 ---
 
+## RPC servers and versions per version
+
+What an EE program can see of CDVDFSV, apart from the calls themselves. Measured with the lab
+(`ee/rpcspec.c`, lines `RPC ...`) on the real modules of every IOPRP; the disassembly agrees.
+
+| Module version | IOPRP | RPC servers | `sceCdInit` reply (RPC 0x80000592) |
+|---|---|---|---|
+| 0x104 - 0x20a | ROM 2.00, 1.40 - 1.60 | 592 593 595 597 59a | the result only, the other words are 0 |
+| 0x20b - 0x214 | 1.65 - 2.24 | 592 593 595 **596** 597 59a | result, CDVDFSV's version, CDVDMAN's version, debug |
+| 0x215 - 0x21d | 2.30 - 2.55 | 592 593 595 597 59a | as above |
+| 0x220 - 0x226 | 2.60 - 3.10 | 592 593 595 597 59a **59c** | as above |
+
+(0x104, the ROM's, from the disassembly only.)
+
+- CDVDMAN and CDVDFSV of one IOPRP always have the same module version. CDVDFSV asks CDVDMAN for
+  its version with `sceCdSC(-9)`; CDVDMAN has that code since 0x20b.
+- **0x80000596** (function 1 waits for the power-off interrupt, then returns 1) and **0x8000059c**
+  (`sceCdDiskReady`, see below) are the only server of CDVDFSV's third thread, its init thread. The versions
+  that have neither have two RPC threads.
+- A game finds out by binding. libcdvd's `sceCdPOffCallback` tries to bind to 0x80000596 a number of
+  times and gives up if it is not there. If it is, the call returns only at power-off.
+
+Both are visible to games:
+
+- Top Gear Daredevil (SLUS-20039, libcdvd 1.6.5) calls `sceCdPOffCallback` twice while the modules of
+  the ROM run, then reboots the IOP. On a console with ROM 2.00 there is no 0x80000596 and nothing
+  happens. With a server there, the second call is queued behind the first. The SIFCMD of ROM 2.00
+  uses one field (+0x38 of the server data) both for its list of servers and for the queue of
+  requests, so the server is then linked to itself, and the next bind to a server that does not exist
+  searches for ever, in the SIF interrupt.
+- Baskelian (SLPS-20266) does not start when `sceCdInit` gives a version that is not the IOPRP's.
+
+### sceCdDiskReady
+
+Up to libcdvd 2.5 the EE library sends it to 0x8000059a, libcdvd 2.6 and later to 0x8000059c, which no
+other call uses. Both servers have the same handler. The argument is the mode:
+
+| Mode | While the drive reads | Idle |
+|---|---|---|
+| 0 | waits until the drive is ready, then 2 (complete) | 2 |
+| 8, since 0x20b | the drive's status register 0xBF402005: busy (0x80) and bits that depend on the drive | the same: ready (0x40) |
+| any other | 6 (not ready), at once | 2 |
+
+- Mode 0 from the EE during a read of the EE: CDVDFSV reads in parts, and up to 0x20e (IOPRP 2.10) the
+  handler sees the drive ready between two parts and returns. From 0x210 (2.11) it sleeps 2 ms before
+  each look and returns only when the whole read is done.
+- The N command 0x0e (server 0x80000595) is on the thread that reads, so it is always late: 2.
+
+Lab: the lines `RPC ready <server> <mode>:<while reading>/<now or wait>/<idle>`.
+
+AirForce Delta Strike (SLUS-20703, IOPRP 2.70) calls `sceCdDiskReady(1)` once per frame. If that waits,
+the game stands still for every read of its movies, about 100 ms, and shows black frames.
+
+### EE reads to unaligned buffers
+
+CDVDFSV sends only whole aligned blocks to the EE. The bytes before and after them go into a record at
+`eeaddr1`, and the EE library copies them to the buffer itself.
+
+| Version | Block | Record |
+|---|---|---|
+| ROM (0x104), 1.40 (0x105) | 16 bytes | 48 bytes: b1len, b2len, pdst1, pdst2, buf1 at 16, buf2 at 32 |
+| 0x207 and later | 64 bytes | 144 bytes: the same, buf2 at 80 |
+
+A game without an IOPRP (2000, 2001) has room for the 48 bytes only.
+
+The reads, with `n` sectors from `lsn`:
+
+1. Unaligned only: `lsn`, 2 sectors (1 when n = 1), for buf1.
+2. All n sectors, in parts. Each part but the last reads one sector more when the buffer is unaligned: it
+   is read again as the first of the next part.
+   - up to 0x215 (2.30): 16 sectors;
+   - 0x216 - 0x21d (2.34 - 2.55): all at once up to 16; else the first part ends at a multiple of 16, then 16;
+   - from 0x220 (2.60): all at once.
+3. Unaligned only: the last sector, 1 sector, for buf2.
+
+No read goes past the last sector asked for, so reading up to the end of the disc gives no error.
+
+Lab (`rdtrace.irx` hooks `sceCdRead` under CDVDFSV): `RPC frag` the record, `RPC reads +<offset>` the reads
+as `lsn+sectors`, `RPC end` the error at the end of the disc, `RPC data` the assembled data against an
+aligned read, for 2048, 2328 and 2340-byte sectors. From 2.21 the real modules send 2328-byte sectors to
+the EE wrongly, and from 2.34 some unaligned 2340-byte reads; neutrino gives the right data there.
+In PCSX2 the modules of 2.60, 2.70 and 2.71 even stop for good at 16 unaligned 2340-byte sectors, and an IOP
+reset does not bring the lab back: the test does these reads last, with a time limit, and the versions from
+2.60 have to run one at a time (PCSX2's `-gameargs v2.70`). Not checked on a PS2.
+
+SOCOM II (SCUS-97275) reads one sector at a time to an unaligned buffer. One sector too many in step 1
+makes the drive step back for each: 26 s more loading with neutrino in PCSX2.
+
+### SIFRPC after an IOP reboot
+
+`RPC sreg0=1` in the same test: after a reboot the EE's `sceSifInitRpc` sends `SIF_CMD_INIT_CMD` with
+opt = 1 and waits until the IOP sets the EE's software register 0 (`SIF_CMD_SET_SREG`). It does so only
+if `SIF_SYSREG_RPCINIT` is 0, which `sceSifResetIop` takes care of. A game can read the register itself
+with `sceSifGetSreg(0)`: Roland Garros 2002 (SLES-50809) waits for it.
+
 ## Evolution Analysis
 
 ### Version Progression Summary

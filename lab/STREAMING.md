@@ -124,6 +124,23 @@ the reply is one int **[S]** (fsv:2931; ee/rpc/cdvd/src/ncmd.c:717-723).
   the drive **[S]**. Measured: up to 2.30 `sceCdSync(1)` = 1 and status 0x12 (Seek); from 2.34
   `sceCdSync(1)` = 0 and status 0x0A (Pause); after Stop status 0x06 up to 1.65, 0x0A from
   2.02 **[M]** (finding 14).
+  The drive is busy up to 2.30 because a full stream does not stop reading: when no bank is
+  free, CDVDMAN (and CDVDFSV for the EE stream) reads 16 sectors into a spare buffer, again and
+  again, until there is room (disassembly of 2.22's and 2.24's modules). The change is between
+  module version 0x215 (2.30) and 0x216 (2.34), which are consecutive. Shadow Hearts
+  (SLUS-20347, IOPRP 2.22) depends on it: its loader takes `sceCdSync(1)` = 0 while its FMV
+  streams for "the drive is free", and starts a read of its own in the middle of the stream.
+  What a game can poll, per version (STSPEC, lines `ST state`, neutrino the same except for 1.65's
+  `sceCdSync(17)` when idle):
+
+  | | `sceCdSync(1)` | `sceCdDiskReady(1)` | `sceCdStatus` | `sceCdSync(17)` |
+  |---|---|---|---|---|
+  | a read or a fill in flight | 1 | 6 | 0x12 while it seeks, then 0x06 | 1; up to 1.60 it waits |
+  | just after a read | 0 | 2 | 0x06: the drive reads ahead | 0 |
+  | some time after a read | 0 | 2 | 0x0A: its buffer is full | 0 |
+  | stream, buffer full, up to 2.30 | 1 | 6 | 0x12 | 1; up to 1.60 it waits |
+  | stream, buffer full, from 2.34 | 0 | 2 | 0x0A | 1 |
+  | stream stopped | 0 | 2 | 0x0A | 0 |
 - **Read path inside cdvdman**: a fill is `sceCdRE`, which reads CDs as raw 2340-byte sectors
   through cdvdman's own buffer, checks the sector IDs and copies 2048 bytes. That is why the
   PCSX2 log shows 2340-byte reads for 2.60+ (finding 10); the data the game gets is 2048
@@ -238,7 +255,8 @@ Whatever the implementation, these must match the version the game was built wit
 6. Which games use the IOP stream, which the EE stream, which both, and which load their own
    CDVDSTM.IRX. Known so far: Giants: Citizen Kabuto both; Max Payne, LEGO Racers 2 and
    Macross (CRI middleware) the EE stream.
-7. The exact `sceCdSync`/`sceCdStatus` flip point between 2.30 and 2.34 (finding 14).
+7. ~~The exact `sceCdSync`/`sceCdStatus` flip point between 2.30 and 2.34 (finding 14).~~
+   Module versions 0x215 and 0x216, section 4.
 8. Everything marked [M] on real hardware (the lab's "Still needed").
 
 ## 12. State of the rewrite
@@ -249,7 +267,8 @@ Stat while the stream is still filling) and the points below. Two IOP-stream buf
 EE stream (#145) stay apart in every version.
 
 Not emulated yet:
-- `sceCdSync`/`sceCdStatus` during a stream per era (finding 14, question 7).
+- `sceCdSync(16)` from 2.34 waits for the end of the whole stream; here it waits for a read in flight only.
+- 1.65's `sceCdSync(17)` is 1 before the first stream of a boot has been stopped (lines `ST state`).
 - The fill timeouts (5 s, 15 s) of the real modules.
 - Resume on a running stream returns 1 (the real module stops and returns 0); EE Start resets
   `gp` (the real one does not). Section 9.5: only where a game depends on it.

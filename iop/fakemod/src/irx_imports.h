@@ -5,6 +5,7 @@
 
 #include "intrman.h"
 #include "loadcore.h"
+#include "sifcmd.h"
 #include "stdio.h"
 #include "sysclib.h"
 

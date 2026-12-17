@@ -55,9 +55,14 @@ DISABLE_PATCHED_FUNCTIONS();
 #define RUN_SPEED      0  // read throughput: sceCdRead / fioRead / sceCdStRead
 #define RUN_STREAM     0  // parameterized sceCdSt* sweep (mirrors IOP_RUN_STREAM)
 #define RUN_IOP_MODULE 0  // load and run CDVD.IRX (IOP-side CB_FUNCS = ECS_EXTERNAL)
+#ifndef RUN_ST_SPEC
 #define RUN_ST_SPEC    1  // STREAMING.md conformance tests (STSPEC.IRX + EE stream RPC)
+#endif
+#define RUN_RPC_SPEC   1  // CDVDFSV's RPC servers and versions, SIFRPC's handshake (CDVDFSV.md)
 
 void section_st_spec(u32 lsn);
+void section_rpc_spec(void);
+void section_ready_spec(u32 lsn);
 
 //--------------------------------------------------------------
 // Classification helpers — compare measured values against the reference table
@@ -87,6 +92,7 @@ typedef struct {
 } ioprp_entry_t;
 
 static const ioprp_entry_t g_ioprp_table[] = {
+    { "v0.00", "", NULL }, // the modules of the ROM: games without an IOPRP
     { "v1.40", "rom0:UDNL cdrom0:\\V140\\IOPRP.IMG;1", NULL },
     { "v1.46", "rom0:UDNL cdrom0:\\V146\\IOPRP.IMG;1", NULL },
     { "v1.50", "rom0:UDNL cdrom0:\\V150\\IOPRP.IMG;1", NULL },
@@ -837,24 +843,31 @@ static void run_tests(const char *label, const char *iop_path, const char *cdvds
     section_modules();
 #endif
 
+#if RUN_RPC_SPEC
+    section_rpc_spec();
+#endif
+
     sceCdlFILE fp;
     memset(&fp, 0, sizeof(fp));
-#if RUN_ST_SPEC
     static u32 known_lsn; // TEST.BIN's LSN from an earlier version
-#endif
     if (!section_setup(&fp)) {
-#if RUN_ST_SPEC
         // sceCdSearchFile fails on PCSX2 for some versions (GROUPS.md, 3a)
         if (known_lsn != 0) {
             _print("[SEARCH_FAILED] TEST.BIN at lsn %d from an earlier version\n", known_lsn);
-            section_st_spec(known_lsn);
-        }
+#if RUN_RPC_SPEC
+            section_ready_spec(known_lsn);
 #endif
+#if RUN_ST_SPEC
+            section_st_spec(known_lsn);
+#endif
+        }
         _print("[SKIP] TEST.BIN not found, skipping read tests\n");
         goto load_iop_module;
     }
-#if RUN_ST_SPEC
     known_lsn = fp.lsn;
+
+#if RUN_RPC_SPEC
+    section_ready_spec(fp.lsn);
 #endif
 
 #if RUN_CALLBACK

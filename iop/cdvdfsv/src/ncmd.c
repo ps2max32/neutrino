@@ -77,97 +77,64 @@ enum CDVD_ST_CMDS {
     CDVD_ST_CMD_SEEKF
 };
 
-//#define READ_EE_SIMPLE
-#ifdef READ_EE_SIMPLE
 //--------------------------------------------------------------
+// Read sectors for the EE, when the drive is free. 0 = the game stopped the read
+static int read_disc(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode)
+{
+    if (sceCdGetError() == SCECdErABRT)
+        return 0;
+    while (sceCdRead(lsn, sectors, buf, mode) == 0)
+        DelayThread(10000);
+    sceCdSync(0);
+    return 1;
+}
+
+// How many sectors the module neutrino replaces reads at once, from lsn
+static u32 readee_part(u32 lsn, u32 sectors, int first)
+{
+    if (fsv_ver >= 0x0220 || sectors <= 16) // IOPRP 2.60 and later: all
+        return sectors;
+    if (fsv_ver >= 0x0216 && first) // 2.34 - 2.55: first up to a DVD's 16-sector block
+        return 16 - (lsn & 15);
+    return 16;
+}
+
+//--------------------------------------------------------------
+// Read disc data to EE memory, with the same reads as the real modules
+// (lab/CDVDFSV.md, "EE reads to unaligned buffers"). To an aligned buffer: the
+// sectors asked for. To another one, the EE library copies the bytes before and
+// after the aligned part itself, from the record at eeaddr1. They take a read of
+// their own: the first two sectors, then all of them (in parts, each with the
+// first sector of the next one), then the last sector. Never a sector that was
+// not asked for: at the end of the disc there is none.
 static inline int cdvd_readee(RpcCdvd_t *r)
 {
-    u32 sectors_to_read, bytesent;
-
-    //M_DEBUG("%s %d %d @0x%X -> 0x%X / 0x%X)\n", __FUNCTION__, r->lsn, r->sectors, r->buf, r->eeaddr1, r->eeaddr2);
-
-    // Sanity check
-    if (r->sectors == 0)
-        return 0;
-
-    // 64b alignment check
-    if ((u32)r->buf & 0x3f) {
-        M_DEBUG("%s: not aligned!\n", __FUNCTION__);
-        return 0;
-    }
-
-    r->eeaddr1 = (void *)((u32)r->eeaddr1 & 0x1fffffff);
-    r->eeaddr2 = (void *)((u32)r->eeaddr2 & 0x1fffffff);
-    r->buf = (void *)((u32)r->buf & 0x1fffffff);
-
-    sceCdDiskReady(0);
-
-    bytesent = 0;
-    sectors_to_read = r->sectors;
-    while (sectors_to_read) {
-        u32 nsectors = (sectors_to_read < cdvdfsv_sectors) ? sectors_to_read : cdvdfsv_sectors;
-
-        if (sceCdGetError() == SCECdErABRT)
-            break;
-
-        // Read sectors
-        while (sceCdRead(r->lsn, nsectors, cdvdfsv_buf, NULL) == 0)
-            DelayThread(10000);
-
-        // Wait for read to complete
-        sceCdSync(0);
-
-        // Transfer data EE
-        sysmemSendEE(cdvdfsv_buf, r->buf, nsectors * 2048);
-
-        // Update statistics
-        sectors_to_read -= nsectors;
-        r->lsn          += nsectors;
-        r->buf          += nsectors * 2048;
-        bytesent        += nsectors * 2048;
-    }
-
-    {
-        cdvdfsv_readee_t readee;
-        readee.pdst1 = r->buf;
-        readee.b1len = 0;
-        readee.pdst2 = (u8*)r->buf + bytesent;
-        readee.b2len = 0;
-
-        u8 curlsn_buf[16];
-        memset((void *)curlsn_buf, 0, 16);
-        *((u32 *)&curlsn_buf[0]) = bytesent;
-
-        //sysmemSendEE(&readee, r->eeaddr1, sizeof(cdvdfsv_readee_t));
-        //sysmemSendEE((void *)curlsn_buf, r->eeaddr2, 16);
-        sysmemSendEE2(&readee, r->eeaddr1, sizeof(cdvdfsv_readee_t), (void *)curlsn_buf, r->eeaddr2, 16);
-    }
-
-    return bytesent;
-}
-#else
-//--------------------------------------------------------------
-static inline int cdvd_readee(RpcCdvd_t *r)
-{ // Read Disc data to EE mem buffer
     u8 curlsn_buf[16];
-    u32 nbytes, nsectors, sectors_to_read, size_64b, size_64bb, bytesent, temp, ee_seg;
-    u16 sector_size;
-    int flag_64b;
-    void *fsvRbuf = (void *)cdvdfsv_buf;
-    void *eeaddr_64b, *eeaddr2_64b;
     cdvdfsv_readee_t readee;
+    sceCdRMode mode = r->mode;
+    // Up to module version 0x105 (the ROM's and IOPRP 1.40) the aligned part
+    // starts at 16 bytes, not 64, and the record has room for that only: buf2
+    // comes right after 16 bytes of buf1
+    const u32 align = (fsv_ver < 0x0200) ? 16 : 64;
+    u8 *buf2 = readee.buf1 + align;
+    u32 sector_size = 2048;
+    u32 bufsectors, nbytes, ee_seg, dst;
+    u32 pos, end;        // bytes of this read: the next to send, and where the aligned part ends
+    u32 lsn, left, held; // next sector to send, sectors from there, and whether it is in the buffer
+    u32 part;            // sectors this part still has to read
+    int first;
 
     //M_DEBUG("%s %d %d @0x%X -> 0x%X / 0x%X)\n", __FUNCTION__, r->lsn, r->sectors, r->buf, r->eeaddr1, r->eeaddr2);
 
     if (r->sectors == 0)
         return 0;
 
-    sector_size = 2048;
-
-    if (r->mode.datapattern == SCECdSecS2328)
+    if (mode.datapattern == SCECdSecS2328)
         sector_size = 2328;
-    if (r->mode.datapattern == SCECdSecS2340)
+    if (mode.datapattern == SCECdSecS2340)
         sector_size = 2340;
+    bufsectors = (cdvdfsv_size - 64) / sector_size;
+    nbytes     = r->sectors * sector_size;
 
     // The EE side of sceCdRead copies the unaligned head/tail fragments itself, by writing
     // through pdst1/pdst2. Keep them in the caller's address segment, like the original
@@ -175,101 +142,81 @@ static inline int cdvd_readee(RpcCdvd_t *r)
     // the EE write the fragments through the data cache, and the later write-back of those
     // cache lines overwrites what the game has stored uncached next to them in the meantime.
     ee_seg = (u32)r->buf & 0xe0000000;
+    dst    = (u32)r->buf & 0x1fffffff;
 
-    r->eeaddr1 = (void *)((u32)r->eeaddr1 & 0x1fffffff);
-    r->eeaddr2 = (void *)((u32)r->eeaddr2 & 0x1fffffff);
-    r->buf = (void *)((u32)r->buf & 0x1fffffff);
+    readee.b1len = (align - dst) & (align - 1);
+    readee.b2len = (dst + nbytes) & (align - 1);
+    readee.pdst1 = (void *)(dst | ee_seg);
+    readee.pdst2 = (void *)((dst + nbytes - readee.b2len) | ee_seg);
 
     sceCdDiskReady(0);
 
-    sectors_to_read = r->sectors;
-    bytesent = 0;
-
-    memset((void *)curlsn_buf, 0, 16);
-
-    readee.pdst1 = (void *)((u32)r->buf | ee_seg);
-    eeaddr_64b = (void *)(((u32)r->buf + 0x3f) & 0xffffffc0); // get the next 64-bytes aligned address
-
-    if ((u32)r->buf & 0x3f)
-        readee.b1len = (((u32)r->buf & 0xffffffc0) - (u32)r->buf) + 64; // get how many bytes needed to get a 64 bytes alignment
-    else
-        readee.b1len = 0;
-
-    nbytes = r->sectors * sector_size;
-
-    temp = (u32)r->buf + nbytes;
-    eeaddr2_64b = (void *)(temp & 0xffffffc0);
-    temp -= (u32)eeaddr2_64b;
-    readee.pdst2 = (void *)((u32)eeaddr2_64b | ee_seg); // get the end address on a 64 bytes align
-    readee.b2len = temp;        // get bytes remainder at end of 64 bytes align
-    fsvRbuf += temp;
-
-    if (readee.b1len)
-        flag_64b = 0; // 64 bytes alignment flag
-    else {
-        if (temp)
-            flag_64b = 0;
-        else
-            flag_64b = 1;
+    if (readee.b1len) {
+        if (!read_disc(r->lsn, (r->sectors > 1) ? 2 : 1, cdvdfsv_buf, &mode))
+            goto done;
+        memcpy(readee.buf1, cdvdfsv_buf, readee.b1len);
     }
 
-    while (1) {
-        do {
-            if ((sectors_to_read == 0) || (sceCdGetError() == SCECdErABRT)) {
-                *((u32 *)&curlsn_buf[0]) = nbytes;
-                sysmemSendEE2(&readee, r->eeaddr1, sizeof(cdvdfsv_readee_t), (void *)curlsn_buf, r->eeaddr2, 16);
-                return nbytes;
-            }
+    pos   = readee.b1len;
+    end   = nbytes - readee.b2len;
+    lsn   = r->lsn;
+    left  = r->sectors;
+    held  = 0;
+    part  = 0;
+    first = 1;
+    while (pos < end) {
+        u32 start = (lsn - r->lsn) * sector_size; // first byte in the buffer
+        u8 *data  = cdvdfsv_buf + ((start - pos) & 63); // what is sent must be aligned here too
+        u32 n, have, size, used;
 
-            if (flag_64b == 0) { // not 64 bytes aligned buf
-                // The data of the last sector of the chunk will be used to correct buffer alignment.
-                if (sectors_to_read < cdvdfsv_sectors - 1)
-                    nsectors = sectors_to_read;
-                else
-                    nsectors = cdvdfsv_sectors - 1;
-                temp = nsectors + 1;
-            } else { // 64 bytes aligned buf
-                if (sectors_to_read < cdvdfsv_sectors)
-                    nsectors = sectors_to_read;
-                else
-                    nsectors = cdvdfsv_sectors;
-                temp = nsectors;
-            }
+        if (part == 0) {
+            part = readee_part(lsn, left, first);
+            if (part < left && (readee.b1len | readee.b2len))
+                part++; // the last bytes of this part are in the next sector
+            first = 0;
+        }
+        n = bufsectors - held;
+        if (n > part)
+            n = part;
+        if (part - n == 1 && n > 1)
+            n--; // no part ends with a read of one sector: the drive has that one at once when it is read again
+        if (!read_disc(lsn + held, n, data + held * sector_size, &mode))
+            goto done;
+        part -= n;
+        have = held + n;
 
-            while (sceCdRead(r->lsn, temp, (void *)fsvRbuf, NULL) == 0)
-                DelayThread(10000);
-            sceCdSync(0);
+        size = start + have * sector_size;
+        if (size > end)
+            size = end;
+        size = (size - pos) & ~(align - 1);
+        sysmemSendEE(data + (pos - start), (void *)(dst + pos), size);
+        pos += size;
 
-            size_64b = nsectors * sector_size;
-            size_64bb = size_64b;
-
-            if (!flag_64b) {
-                if (sectors_to_read == r->sectors) // check that was the first read. Data read will be skewed by readee.b1len bytes into the adjacent sector.
-                    memcpy((void *)readee.buf1, (void *)fsvRbuf, readee.b1len);
-
-                if ((sectors_to_read == nsectors) && (readee.b1len)) // For the last sector read.
-                    size_64bb = size_64b - 64;
-            }
-
-            if (size_64bb > 0) {
-                bytesent += size_64bb;
-                sysmemSendEE((void *)(fsvRbuf + readee.b1len), eeaddr_64b, size_64bb);
-            }
-
-            sectors_to_read -= nsectors;
-            r->lsn += nsectors;
-            eeaddr_64b += size_64b;
-
-        } while ((flag_64b) || (sectors_to_read));
-
-        // At the very last pass, copy readee.b2len bytes from the last sector, to complete the alignment correction.
-        if (readee.b2len)
-            memcpy((void *)readee.buf2, (void *)(fsvRbuf + size_64b - readee.b2len), readee.b2len);
+        // On with the sector that has the next byte: from the buffer, or read
+        // again when a new part starts there
+        used = (pos - start) / sector_size;
+        held = (part != 0) ? have - used : 0;
+        if (held) {
+            u32 next = start + used * sector_size;
+            memcpy(cdvdfsv_buf + ((next - pos) & 63), data + used * sector_size, held * sector_size);
+        }
+        lsn += used;
+        left -= used;
     }
 
+    if (readee.b2len) {
+        if (!read_disc(r->lsn + r->sectors - 1, 1, cdvdfsv_buf, &mode))
+            goto done;
+        memcpy(buf2, cdvdfsv_buf + sector_size - readee.b2len, readee.b2len);
+    }
+
+done:
+    memset(curlsn_buf, 0, sizeof(curlsn_buf));
+    *(u32 *)curlsn_buf = nbytes;
+    sysmemSendEE2(&readee, (void *)((u32)r->eeaddr1 & 0x1fffffff), 16 + 2 * align,
+                  curlsn_buf, (void *)((u32)r->eeaddr2 & 0x1fffffff), 16);
     return nbytes;
 }
-#endif
 
 static inline int cdvd_readiopm(RpcCdvd_t *r)
 {
@@ -330,7 +277,7 @@ static inline int cdvd_readchain(RpcCdvdchain_t *ch)
         }
 
         // The pointer to the read position variable within EE RAM is stored at ((RpcCdvdchain_t *)buf)[65].sectors.
-        sysmemSendEE(&readpos, (void *)ch[65].sectors, sizeof(readpos));
+        sysmemSendEE(&readpos, (void *)ch_base[65].sectors, sizeof(readpos));
     }
 
     return 1;

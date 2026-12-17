@@ -26,14 +26,14 @@ def seek(a,b):
 RES = 11000 if cd else 30000
 meas=[tuple(map(int,re.match(r'P (\d+) (\d+) (\d+) (\d+)',l).groups()[1:])) for l in open(rep) if l.startswith('P ')]
 tr=[tuple(map(int,l.split()[:3])) for l in open(trf)]
-t=0; nxt=0; started=False; out=[]; fs=0; base=0; paused=False
+t=0; nxt=0; last=0; started=False; out=[]; fs=0; base=0; paused=False
 for (lsn,n,gap),(ml,mn,mus) in zip(tr,meas):
     t+=gap; cps=usps(lsn); buf=base
     if started and not paused and t>fs:
         more=int((t-fs)/cps)
         if buf+more>=32: buf=32; paused=True
         else: buf+=more
-    if started and nxt<=lsn<nxt+32:
+    if (started and nxt<=lsn<nxt+32) or (not cd and last==1 and lsn+1==nxt):
         need=lsn-nxt+n; kind='thru'
         if need<=buf: tot=0; base=buf-need; fs=t
         else:
@@ -41,7 +41,7 @@ for (lsn,n,gap),(ml,mn,mus) in zip(tr,meas):
     else:
         frm=nxt+buf if started else 0
         tot=seek(frm,lsn)+n*cps; kind='seek'; base=0; paused=False; fs=t+tot
-    started=True; nxt=lsn+n
+    started=True; nxt=lsn+n; last=n
     out.append((kind,tot,mus)); t+=tot
 for k in ('thru','seek'):
     s=[o for o in out if o[0]==k]

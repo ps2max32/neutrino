@@ -25,7 +25,6 @@ static void cdvdfsv_rpc2_th(void *args);
 static void shutdown_storage(void);
 static void *cbrpc_cdinit(int fno, void *buf, int size);
 static void *cbrpc_cddiskready(int fno, void *buf, int size);
-static void *cbrpc_cddiskready2(int fno, void *buf, int size);
 static void *cbrpc_S596(int fno, void *buf, int size);
 
 u8 *cdvdfsv_buf;
@@ -44,6 +43,13 @@ static u8 cddiskready2_rpcbuf[16];
 static u8 S596_rpcbuf[16];
 
 static int rpc0_thread_id, rpc1_thread_id, rpc2_thread_id, rpc_sd_thread_id;
+
+// The module version of the CDVDFSV neutrino replaces: each IOPRP has the same
+// version of CDVDMAN and CDVDFSV. The RPC servers differ per version, see
+// lab/CDVDFSV.md.
+int fsv_ver;
+#define FSV_HAS_S596 ((fsv_ver >= 0x020b) && (fsv_ver <= 0x0214)) // IOPRP 1.65 - 2.24
+#define FSV_HAS_S59C (fsv_ver >= 0x0220)                          // IOPRP 2.60 and later
 
 extern struct irx_export_table _exp_cdvdfsv;
 
@@ -112,7 +118,8 @@ int module_stop(int argc, char *argv[])
     M_DEBUG("%s\n", __FUNCTION__);
 
     DeleteThread(rpc_sd_thread_id);
-    DeleteThread(rpc0_thread_id);
+    if (rpc0_thread_id > 0)
+        DeleteThread(rpc0_thread_id);
     DeleteThread(rpc2_thread_id);
     DeleteThread(rpc1_thread_id);
     ReleaseLibraryEntries(&_exp_cdvdfsv);
@@ -141,6 +148,7 @@ static void init_thread(void *args)
 
     sceSifInitRpc(0);
 
+    fsv_ver = sceCdSC(CDSC_GET_VERSION, &dummy);
     cdvdfsv_buf = sceGetFsvRbuf2(&cdvdfsv_size);
     cdvdfsv_sectors = cdvdfsv_size / 2048;
     cdvdfsv_startrpcthreads();
@@ -215,6 +223,9 @@ static void cdvdfsv_startrpcthreads(void)
     rpc2_thread_id = CreateThread(&thread_param);
     StartThread(rpc2_thread_id, NULL);
 
+    if (!FSV_HAS_S596 && !FSV_HAS_S59C)
+        return; // No third RPC thread in this version
+
     thread_param.attr = TH_C;
     thread_param.option = 0xABCD8000;
     thread_param.thread = (void *)cdvdfsv_rpc0_th;
@@ -232,8 +243,15 @@ static void cdvdfsv_rpc0_th(void *args)
 
     sceSifSetRpcQueue(&rpc0_DQ, GetThreadId());
 
-    sceSifRegisterRpc(&S596_rpcSD, 0x80000596, &cbrpc_S596, S596_rpcbuf, NULL, NULL, &rpc0_DQ);
-    sceSifRegisterRpc(&cddiskready2_rpcSD, 0x8000059c, &cbrpc_cddiskready2, cddiskready2_rpcbuf, NULL, NULL, &rpc0_DQ);
+    // A game binds to these to find out if they exist. An extra server is not
+    // harmless: libcdvd's sceCdPOffCallback calls 0x80000596, which returns only
+    // at power-off. A second call queued behind it (Top Gear Daredevil does that)
+    // makes the SIFCMD of old ROMs link the server to itself, and the next bind
+    // to a server that does not exist then never ends.
+    if (FSV_HAS_S596)
+        sceSifRegisterRpc(&S596_rpcSD, 0x80000596, &cbrpc_S596, S596_rpcbuf, NULL, NULL, &rpc0_DQ);
+    if (FSV_HAS_S59C)
+        sceSifRegisterRpc(&cddiskready2_rpcSD, 0x8000059c, &cbrpc_cddiskready, cddiskready2_rpcbuf, NULL, NULL, &rpc0_DQ);
 
     sceSifRpcLoop(&rpc0_DQ);
 }
@@ -281,29 +299,29 @@ static void *cbrpc_cdinit(int fno, void *buf, int size)
 
     r->func_ret = sceCdInit(*(int *)buf);
 
-    r->cdvdfsv_ver = 0x223;
-    r->cdvdman_ver = 0x223;
-    // r->debug_mode = 0xff;
+    // Up to IOPRP 1.60 (0x20a) only the result is returned
+    r->cdvdfsv_ver = (fsv_ver >= 0x020b) ? fsv_ver : 0;
+    r->cdvdman_ver = (fsv_ver >= 0x020b) ? fsv_ver : 0;
+    r->debug_mode  = 0;
 
     return buf;
 }
 
 //-------------------------------------------------------------------------
 static void *cbrpc_cddiskready(int fno, void *buf, int size)
-{ // CD Disk Ready RPC callback
-    int rv = sceCdDiskReady((*(int *)buf == 0) ? 0 : 1);
+{ // CD Disk Ready RPC callback, of both servers (lab/CDVDFSV.md)
+    int mode = *(int *)buf;
+    int rv;
 
-    M_DEBUG("%s(%d, 0x%x, %d) = %d\n", __FUNCTION__, fno, buf, size, rv);
-
-    *(int *)buf = rv;
-
-    return buf;
-}
-
-//-------------------------------------------------------------------------
-static void *cbrpc_cddiskready2(int fno, void *buf, int size)
-{ // CD Disk Ready2 RPC callback
-    int rv = sceCdDiskReady(0);
+    if (mode == 0 && fsv_ver < 0x0210 && sceCdDiskReady(1) != SCECdComplete) {
+        // Up to IOPRP 2.10 it sees the drive ready between two parts of a read
+        // of the EE. Later versions sleep 2 ms first and miss that.
+        int dummy;
+        WaitEventFlag(sceCdSC(CDSC_GET_INTRFLAG, &dummy), CDVDEF_MAN_UNLOCKED, WEF_AND, NULL);
+        rv = SCECdComplete;
+    } else {
+        rv = sceCdDiskReady(mode);
+    }
 
     M_DEBUG("%s(%d, 0x%x, %d) = %d\n", __FUNCTION__, fno, buf, size, rv);
 
@@ -391,7 +409,8 @@ int sceCdChangeThreadPriority(int priority)
         if (priority == 9)
             priority = 10;
 
-        ChangeThreadPriority(rpc0_thread_id, priority);
+        if (rpc0_thread_id > 0)
+            ChangeThreadPriority(rpc0_thread_id, priority);
         ChangeThreadPriority(rpc2_thread_id, priority);
         ChangeThreadPriority(rpc1_thread_id, priority);
 

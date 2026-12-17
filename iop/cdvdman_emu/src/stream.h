@@ -24,5 +24,8 @@ void stm_module_init(void);
 void stm_fill_done(void *owner, int err);
 // Whether sceCdCallback gets SCECdFuncRead for every stream fill
 int stm_cb_per_fill(void);
+// Whether a running stream keeps the drive busy between its fills
+int stm_drive_busy(void);
+int stm_running(void);
 
 #endif
