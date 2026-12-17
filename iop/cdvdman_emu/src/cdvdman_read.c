@@ -424,10 +424,11 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
         sectors -= nsectors;
         nbytes = nsectors * sector_size;
 
-
-        // Copy the data for buffer.
-        // For any sector other than 2048 one sector at a time is copied.
-        memcpy((void *)((u32)buf + offset), bounce_buf, nbytes);
+        // Only the 2048 data bytes are known: what follows them in a 2328 or
+        // 2340-byte sector (EDC, ECC) is 0
+        memcpy((u8 *)buf + offset, bounce_buf, nsectors * 2048);
+        if (sector_size != 2048)
+            memset((u8 *)buf + offset + 2048, 0, sector_size - offset - 2048);
 
         // For these custom sizes we need to manually fix the header.
         // For 2340 we have 12bytes. 4 are position.
@@ -439,7 +440,7 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
             header[0] = p.minute;
             header[1] = p.second;
             header[2] = p.sector;
-            header[3] = 0; // p.track for cdda only non-zero
+            header[3] = 2; // mode 2, as all sectors of a PS2 CD
 
             // Subheader and copy of subheader.
             header[4] = header[8] = 0;
