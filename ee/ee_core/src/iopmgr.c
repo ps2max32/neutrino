@@ -487,11 +487,13 @@ static int Hook_SifSetReg(u32 register_num, int register_value)
 // No printf and keep as simple as possible!
 static int Hook_SifGetReg(u32 register_num)
 {
-    if (get_reg_hook == 1 && register_num == SIF_REG_SMFLAG) {
-        get_reg_hook--;
-        return 0;
-    } else if (get_reg_hook != 0) {
-        BGERROR(COLOR_FUNC_IOPREBOOT, 4);
+    if (get_reg_hook != 0) {
+        get_reg_hook = 0;
+        // The game polls whether the reboot is done: the first time it is not
+        if (register_num == SIF_REG_SMFLAG)
+            return 0;
+        // Any other register: the game does not wait for the reboot. Grandia III
+        // has "while (!sceSifSyncIop);" and goes straight on to sceSifInitRpc.
     }
 
     return Old_SifGetReg(register_num);
