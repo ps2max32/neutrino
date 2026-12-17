@@ -575,13 +575,15 @@ int main(int argc, char *argv[])
                 case '0': case '1': case '2': case '3': case '4':
                 case '5': case '6': case '7': case '8': case '9':
                 {
-                    const char mode[] = {'M', 'O', 'D', 'E', *c};
+                    const char mode[] = {'M', 'O', 'D', 'E', *c, '\0'};
                     toml_datum_t t_mode = toml_get(toml_compat.toptab, mode);
-                    if (t_mode.type == TOML_TABLE) {
-                        if (load_config(t_mode) < 0) {
-                            printf("ERROR: failed to load %s\n", mode);
-                            return -1;
-                        }
+                    if (t_mode.type != TOML_TABLE) {
+                        printf("ERROR: %s not found in compat.toml\n", mode);
+                        return -1;
+                    }
+                    if (load_config(t_mode) < 0) {
+                        printf("ERROR: failed to load %s\n", mode);
+                        return -1;
                     }
                     break;
                 }
