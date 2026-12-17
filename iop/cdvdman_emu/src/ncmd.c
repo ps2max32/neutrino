@@ -337,11 +337,18 @@ int sceCdPause(void)
 }
 
 //-------------------------------------------------------------------------
+// Only mode 0 waits. Games poll with mode 1 while they read: waiting then stops
+// them for the whole read.
 int sceCdDiskReady(int mode)
 {
     M_DEBUG("%s(%d) locked=%d, ic=%d\n", __FUNCTION__, mode, sync_flag_locked, QueryIntrContext());
 
     cdvdman_stat.err = SCECdErNO;
+
+    // Since IOPRP 1.65 mode 8 returns the drive's status register: busy (0x80)
+    // or ready (0x40), and bits that depend on the drive
+    if (mode == 8 && (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x020b))
+        return (CDVDreg_READY & 0x3f) | (sync_flag_locked ? 0x80 : 0x40);
 
     if (!cdvdman_cdinited)
         return SCECdNotReady;
@@ -352,18 +359,8 @@ int sceCdDiskReady(int mode)
     if (!sync_flag_locked)
         return SCECdComplete;
 
-    if (mode == 1) {
-#if 0
-        // When the game is busy waiting with sceCdDiskReady(1) then our
-        // reading never finishes and the game locks up.
-        // Adding a small delay+retry here will fix that issue.
-        DelayThread(10 * 1000); // 10ms
-        if (!sync_flag_locked)
-            return SCECdComplete;
-        else
-#endif
-            return SCECdNotReady;
-    }
+    if (mode != 0)
+        return SCECdNotReady;
 
     while (sync_flag_locked)
         WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED, WEF_AND, NULL);

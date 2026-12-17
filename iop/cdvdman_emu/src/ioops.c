@@ -26,7 +26,7 @@ static void cdvdman_fs_read_sector(u32 lsn)
         cdvdman_fs_buf_lsn = lsn;
 }
 static int cdrom_sema;
-#define CDVDMAN_MODULE_VERSION 0x225
+#define CDVDMAN_MODULE_VERSION 0x21d // When the emulated version is not known: IOPRP 2.55
 static int cdvdman_debug_print_flag = 0;
 
 typedef struct
@@ -614,7 +614,8 @@ int sceCdSC(int code, int *param)
             result = *param; // EE N-command code.
             break;
         case CDSC_GET_VERSION:
-            result = CDVDMAN_MODULE_VERSION;
+            // Of the CDVDMAN neutrino replaces. CDVDFSV also selects its behaviour by it
+            result = cdvdman_settings.cdvd_ver ? cdvdman_settings.cdvd_ver : CDVDMAN_MODULE_VERSION;
             break;
         case CDSC_GET_DEBUG_STATUS:
             *param = (int)&cdvdman_debug_print_flag;
