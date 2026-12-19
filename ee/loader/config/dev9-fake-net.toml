@@ -1,0 +1,16 @@
+# Name of loaded config, to show to user
+name = "DEV9 shared: the network adapter is neutrino's"
+
+# All networking modules of the game are faked (we hope they are not used)
+[[fake]]
+file = "ENT_SMAP.IRX"
+name = "ent_smap"
+version = 0x021f
+loadrv = 0 # 0=ok, -xxx=error code (module not loaded)
+startrv = 2 # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
+[[fake]]
+file = "SMAP.IRX"
+name = "INET_SMAP_driver"
+version = 0x0219
+loadrv = 0 # 0=ok, -xxx=error code (module not loaded)
+startrv = 2 # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END

@@ -1,0 +1,12 @@
+# Name of loaded config, to show to user
+name = "Log over the network (UDP broadcast, port 18194)"
+
+# Modules to load
+# Use a free IP address of your own network
+[[module]]
+file = "smap.irx"
+env = ["LE", "EE"]
+[[module]]
+file = "ministack.irx"
+args = ["ip=192.168.1.10"]
+env = ["LE", "EE"]

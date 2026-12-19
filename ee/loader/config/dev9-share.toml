@@ -1,15 +1,18 @@
 # Name of loaded config, to show to user
-name = "DEV9 no-shutdown driver"
+name = "DEV9 shared with the game (-dev9=share)"
 
 # Modules to load
 [[module]]
 file = "dev9_ns.irx" # no-shutdown version, to prevent games shutting down the dev9
+load_order = 5 # before the drivers that use it
 env = ["LE", "EE"]
 
 # Faking strategy
 # ---------------
 # To allow games to use the hdd or network:
 # - dev9 (no-shutdown) is resident, and can be used
+# - the game's modules for the part neutrino uses are faked
+#   (dev9-fake-ata.toml, dev9-fake-net.toml)
 [[fake]]
 file = "DEV9.IRX"
 name = "dev9"

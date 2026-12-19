@@ -36,6 +36,11 @@ cdvdman.fs_sectors = 8
 # - sceCdReadDiskID
 #cdvdman.disk_id = [0x00, 0x00, 0x00, 0x00, 0x00]
 
+# DEV9 (network adapter and internal HDD), per game only:
+# - "share": the game may use the part neutrino does not use itself
+#   (see -dev9). For games that use the HDD or network and work with it.
+#"SLUS_XXX.XX" = {name = "...", dev9 = "share"}
+
 # EECORE: cheat codes (PS2RD format)
 # Flat array of (address, value) uint32 pairs.
 # Max entries: 510 (5 hooks + 250 codes, 2 uint32s each)
@@ -117,10 +122,10 @@ MODE9 = {name = "Compat MODE9: NOP"}
 # ---------------------------------------------------------------------------
 # Game specific modes
 # These override the default modes AND the command line
-"SCUS_973.53" = {name = "Ratchet & Clank Up Your Arsenal",       depends = ["p-uya"]}
-"SCES_524.56" = {name = "Ratchet & Clank 3",                     depends = ["p-uya"]}
-"SCPS_150.84" = {name = "Ratchet & Clank 3 Galactic Rangers",    depends = ["p-uya"]} # added by 1052
-"SCKA_200.37" = {name = "Ratchet & Clank 3 Gonggu-Jeonsa",       depends = ["p-uya"]}
+"SCUS_973.53" = {name = "Ratchet & Clank Up Your Arsenal",       depends = ["p-uya"], dev9 = "share"}
+"SCES_524.56" = {name = "Ratchet & Clank 3",                     depends = ["p-uya"], dev9 = "share"}
+"SCPS_150.84" = {name = "Ratchet & Clank 3 Galactic Rangers",    depends = ["p-uya"], dev9 = "share"} # added by 1052
+"SCKA_200.37" = {name = "Ratchet & Clank 3 Gonggu-Jeonsa",       depends = ["p-uya"], dev9 = "share"}
 "SCES_511.76" = {name = "Disney's Treasure Planet",              depends = ["p-membo"]}
 "SCUS_971.46" = {name = "Disney's Treasure Planet",              depends = ["p-membo"]} # added by 1052
 "SCES_511.77" = {name = "Disney's Treasure Planet",              depends = ["p-membo"]} # added by 1052
