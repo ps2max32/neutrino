@@ -1,8 +1,8 @@
 # Name of loaded config, to show to user
 name = "DVR filesystem driver"
 
-# Drivers this driver depends on (config file must exist)
-depends = ["i_dev9_ns"]
+# The DVR uses the DEV9: always shared with the console (see -dev9)
+dev9_use = "dvr"
 
 # Modules to load in load environment
 [[module]]

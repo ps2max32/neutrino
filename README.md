@@ -98,6 +98,19 @@ Options:
                     - smb    (file system, read-only)
                     - nfs    (file system, read-only)
                     - dvr    (file system, PSX DVR)
+                    Old names still accepted: ata-net, udpbd-hdd, udpfs-hdd
+                    (= -dev9=share) and usb-debug (= -bsd=usb -log=udp)
+
+  -dev9=<mode>      What the game sees of the DEV9 (network adapter and internal HDD),
+                    when neutrino uses the DEV9 itself (ata, udpbd, udpfs, smb, nfs, -log=udp):
+                    - hide  (game sees no network adapter and no HDD) (default)
+                    - share (game may use the part neutrino does not use)
+                    Default: share with an emulated HDD (-ata0/-ata1) and for
+                    the games in compat.toml that use the HDD or network
+
+  -log=<mode>       Send neutrino's log to:
+                    - no  (default)
+                    - udp (UDP broadcast on port 18194, uses the network adapter)
 
   -bsdfs=<driver>   Backing store fileystem drivers used for block device, supported are:
                     - exfat (default)
@@ -115,6 +128,7 @@ Options:
                     - <file>
                     NOTE: only both emulated, or both real.
                           mixing not possible
+                    NOTE: not possible with -bsd=ata (the internal HDD)
   -ata0id=<mode>    ATA 0 HDD ID emulation mode, supported are:
                     - no (default)
                     - <file>

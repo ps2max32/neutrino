@@ -224,8 +224,8 @@ GAME = 'DVD/DragonBall Z Budokai Tenkaichi 3 (E).iso' -gc=0 -gsm=1080ix3
 # Example arguments
 #-dvd=udpbd:$(GAME)
 #-dvd=udpbd:$(GAME) -mc0=udpbd:VMC/mymc.bin
-#-bsd=udpbd-hdd -dvd=udpbd:$(GAME) -ata0=udpbd:$(ATA0)
-#-bsd=udpbd-hdd -dvd=udpbd:$(GAME) -ata0=udpbd:$(ATA0) -mc0=udpbd:VMC/mymc.bin
+#-dvd=udpbd:$(GAME) -ata0=udpbd:$(ATA0)
+#-dvd=udpbd:$(GAME) -ata0=udpbd:$(ATA0) -mc0=udpbd:VMC/mymc.bin
 #-dvd=udpbd:"DVD/Splinter Cell (E).iso" -elf="cdrom0:\\LOADER.PS2;1" --b 0_0_2 -wantload -ll -diskimage -restart -l=1 -v=13117
 #-bsd=ata -bsdfs=hdl -dvd=hdl:$(GAME)
 
@@ -240,7 +240,7 @@ ARGS = -dvd=udpfs:$(GAME)
 #ARGS = -dvd=mmce1:$(GAME)
 #ARGS = -dvd=mmce1:'DVD/SOCOM II - U.S. Navy SEALs (E).iso' -ata0=mmce1:'HDD/SOCOM II HDD.raw' -gc=0
 #ARGS = -dvd=usb:'DVD/SOCOM II - U.S. Navy SEALs (E).iso' -ata0=usb:'HDD/SOCOM II HDD.raw' -gc=0
-#ARGS = -bsd=udpbd-hdd -dvd=mass:$(GAME) -ata0=mass:$(ATA0) -gc=0
+#ARGS = -bsd=udpbd -dvd=mass:$(GAME) -ata0=mass:$(ATA0) -gc=0
 #ARGS = -bsd=udpbd -bsdfs=bd -dvd=bdfs:udp0p0
 
 # The PS2 that runs it (ps2link or a compatible loader)

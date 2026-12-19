@@ -29,6 +29,9 @@ struct SSystemSettings {
     char *sGC;
     char *sGSM;
     char *sCFGFile;
+    char *sDEV9;     // -dev9=: what the game sees of the DEV9 (hide/share), NULL = automatic
+    char *sDEV9Game; // per-game default from compat.toml ("dev9")
+    char *sLog;      // -log=: where neutrino's log goes (udp), NULL or "no" = nowhere
     int bDebug;
     int bLogo;
     int bQuickBoot;
@@ -93,5 +96,9 @@ int           load_config_file(const char *type, const char *subtype);
 void config_preload_compat(toml_datum_t compat);
 // Give modules without data the data of a preloaded module of that name
 void config_preload_fill(struct SModList *ml);
+
+// Read a config file and its modules now, before the IOP reboot, for a
+// load_config_file(name, NULL) after it
+void config_preload_file(const char *name);
 
 #endif

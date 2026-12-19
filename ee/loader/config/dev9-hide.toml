@@ -1,9 +1,10 @@
 # Name of loaded config, to show to user
-name = "DEV9 hidden driver"
+name = "DEV9 hidden from the game (-dev9=hide)"
 
 # Modules to load
 [[module]]
 file = "dev9_hidden.irx" # hidden version to hide from the game
+load_order = 5 # before the drivers that use it
 env = ["LE", "EE"]
 
 # Faking strategy

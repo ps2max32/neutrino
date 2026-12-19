@@ -1,8 +1,11 @@
 # Name of loaded config, to show to user
 name = "UDPBD BDM driver"
 
+# The DEV9 part this driver uses: the game never gets it (see -dev9)
+dev9_use = "net"
+
 # Drivers this driver depends on (config file must exist)
-depends = ["i_bdm", "i_dev9_hidden"]
+depends = ["i_bdm"]
 
 # Modules to load
 [[module]]

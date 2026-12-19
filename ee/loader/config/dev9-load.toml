@@ -1,0 +1,8 @@
+# DEV9 for neutrino's own drivers while it loads the game (load environment).
+# Which DEV9 the game gets (dev9-hide.toml or dev9-share.toml) is chosen when
+# the game is known, see -dev9.
+
+[[module]]
+file = "dev9_ns.irx"
+load_order = 5
+env = ["LE"]
