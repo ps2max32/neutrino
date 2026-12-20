@@ -141,17 +141,18 @@ int sceCdBreak_internal(enum ECallSource source)
 {
     M_DEBUG("%s() locked = %d\n", __FUNCTION__, sync_flag_locked);
 
-    if (sync_flag_locked)
-        return 0;
+    // As the real module (lab/BREAK.md): a running read or seek stops and
+    // its callback says SCECdFuncBreak; with nothing running there is no
+    // callback, and SCECdErABRT from IOPRP 1.60 (CDVDMAN 0x020a) on
+    int running = cdvdman_break_running();
+    if (running >= 0)
+        return running;
 
     cdvdman_stat.status = SCECdStatPause;
+    if (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x020a)
+        cdvdman_stat.err = SCECdErABRT;
 
-    cdvdman_stat.err = SCECdErABRT;
-
-    // Notify external irx that sceCdBreak has finished
-    if (source == ECS_EXTERNAL)
-        cdvdman_cb_event(SCECdFuncBreak);
-
+    (void)source;
     return 1;
 }
 int sceCdBreak(void)
