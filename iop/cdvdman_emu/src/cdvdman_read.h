@@ -6,6 +6,7 @@
 
 
 extern volatile unsigned char sync_flag_locked;
+int cdvdman_break_running(void);
 
 void cdvdman_shutdown_io(void);
 

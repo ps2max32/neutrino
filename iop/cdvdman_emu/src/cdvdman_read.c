@@ -15,6 +15,8 @@ static int cdvdman_ReadingThreadID;
 static u8 bounce_buf[BOUNCE_BUF_SECTORS * 2048];
 volatile unsigned char sync_flag_locked;
 static volatile unsigned char shutdown_locked;
+// sceCdBreak during a read or seek: it stops, the callback says SCECdFuncBreak
+static volatile unsigned char break_req;
 
 // Drain-and-gate approach adapted from Neutrino PR #213 (dirtrider735).
 // Block new reads before waiting for the in-flight backend request. This
@@ -216,6 +218,19 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
     return total;
 }
 
+// A broken read or seek: the drive stops where it is, with nothing read ahead
+static void drive_broken_at(u32 lsn)
+{
+    iop_sys_clock_t sysclock;
+
+    GetSystemTime(&sysclock);
+    clock_fill_start = (u64)sysclock.hi << 32 | sysclock.lo;
+    next_read_lsn = lsn;
+    buffered_base = 0;
+    drive_paused = 1;
+    last_sectors = 0;
+}
+
 // After a read the drive goes on until its buffer is full, then it pauses
 int cdvdman_drive_reads_ahead(void)
 {
@@ -268,16 +283,32 @@ static void cdvdman_ncmd_exec(const cdvdman_read_t *req)
 
         TargetTime.hi = 0;
         TargetTime.lo = clocks;
+        // Cleared before break_req is looked at: a break after it wakes the wait
         ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
-        SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
-        WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+        if (!break_req) {
+            SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
+            WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+            if (break_req)
+                CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
+        }
     }
     cdvdman_stat.status = (req->cmd == SCECdFuncStop) ? SCECdStatStop : SCECdStatPause;
+
+    // A seek broken by sceCdBreak: the callback says so; SCECdErABRT from
+    // IOPRP 2.80 on (lab/BREAK.md)
+    int reason = req->cmd;
+    if (break_req && req->cmd == SCECdFuncSeek) {
+        drive_broken_at(req->lba);
+        reason = SCECdFuncBreak;
+        if (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x0223)
+            cdvdman_stat.err = SCECdErABRT;
+    }
+    break_req = 0;
 
     // The drive is free before the callback: it may issue the next command
     sync_flag_locked = 0;
     SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED);
-    cdvdman_cb_event(req->cmd);
+    cdvdman_cb_event(reason);
 }
 
 //-------------------------------------------------------------------------
@@ -321,6 +352,15 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
         unsigned int SectorsToRead = remaining;
         u32 clocks_delay = 0;
 
+        // Cleared before break_req is looked at: a break after it wakes the wait
+        ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
+        if (break_req) {
+            // sceCdBreak: the drive stops here, the sectors read stay
+            drive_broken_at(lsn);
+            cdvdman_stat.err = SCECdErABRT;
+            return;
+        }
+
         if (timed) {
             // Limit transfers to a maximum length of 8, at the drive's speed:
             // this part ends when the drive would have the rest still to read
@@ -343,7 +383,6 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
 
             TargetTime.hi = 0;
             TargetTime.lo = clocks_delay;
-            ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
             SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
         }
 
@@ -379,8 +418,10 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
         ReadPos += SectorsToRead * 2048;
 
         if (clocks_delay > 0) {
-            // Sleep until the required amount of time has been spent.
+            // Sleep until the required amount of time has been spent, or a break
             WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+            if (break_req)
+                CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
         }
         cdvdman_stat.status = SCECdStatRead; // a seek ended before the first sectors
     }
@@ -419,6 +460,8 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
             nsectors = 1;
 
         cdvdman_read_sectors(rpos, nsectors, bounce_buf);
+        if (cdvdman_stat.err == SCECdErABRT)
+            break;
 
         rpos += nsectors;
         sectors -= nsectors;
@@ -504,6 +547,16 @@ static void cdvdman_read_thread(void *args)
             continue;
         }
 
+        // A read broken by sceCdBreak (also one that had just ended): its
+        // callback says SCECdFuncBreak, in every version (lab/BREAK.md)
+        if (break_req) {
+            break_req = 0;
+            cdvdman_stat.err = SCECdErABRT;
+            cdvdman_read_unlock();
+            cdvdman_cb_event(SCECdFuncBreak);
+            continue;
+        }
+
         // As tested on official IOPRP images from original BIOS to IOPRP300
         // All sceCdRead reads perform a callback
         // After (and during) this callback from interrupt, new reads can be issued
@@ -572,6 +625,7 @@ static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mod
             ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_MAN_UNLOCKED);
 
         sync_flag_locked = 1;
+        break_req = 0;
 
         cdvdman_stat.req.lba = lsn;
         cdvdman_stat.req.sectors = sectors;
@@ -614,6 +668,7 @@ int cdvdman_ncmd(int func, u32 lsn)
     else
         ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_MAN_UNLOCKED);
     sync_flag_locked = 1;
+    break_req = 0;
     cdvdman_stat.req.lba = lsn;
     cdvdman_stat.req.sectors = 0;
     cdvdman_stat.req.buf = NULL;
@@ -660,4 +715,34 @@ u32 sceCdGetReadPos(void)
     M_DEBUG("%s() = %d\n", __FUNCTION__, ReadPos);
 
     return ReadPos;
+}
+
+//-------------------------------------------------------------------------
+// sceCdBreak with a command running: it stops at the next step (8 sectors,
+// or the seek), then its callback says SCECdFuncBreak. Never blocks: from a
+// thread, with interrupts off or from an interrupt. 0: not breakable here
+// (a stream fill: the stream engine stops those itself; cdvdman's own
+// reads for sceCdSearchFile).
+int cdvdman_break_running(void)
+{
+    int OldState;
+    int intct = QueryIntrContext();
+    int ret = 1;
+
+    CpuSuspendIntr(&OldState);
+    if (!sync_flag_locked)
+        ret = -1;
+    else if (cdvdman_stat.req.source == ECS_STREAMING || cdvdman_stat.req.source == ECS_SEARCHFILE)
+        ret = 0;
+    else
+        break_req = 1;
+    CpuResumeIntr(OldState);
+
+    if (ret == 1) {
+        if (intct)
+            iSetEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END);
+        else
+            SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END);
+    }
+    return ret;
 }
