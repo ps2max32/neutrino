@@ -1,8 +1,8 @@
 # Name of loaded config, to show to user
 name = "SMB driver"
 
-# Drivers this driver depends on (config file must exist)
-depends = ["i_dev9_hidden"]
+# The DEV9 part this driver uses: the game never gets it (see -dev9)
+dev9_use = "net"
 
 # Modules to load
 [[module]]

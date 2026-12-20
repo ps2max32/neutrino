@@ -65,6 +65,19 @@ void print_usage()
     printf("                    - smb    (file system, read-only)\n");
     printf("                    - nfs    (file system, read-only)\n");
     printf("                    - dvr    (file system, PSX DVR)\n");
+    printf("                    Old names still accepted: ata-net, udpbd-hdd, udpfs-hdd\n");
+    printf("                    (= -dev9=share) and usb-debug (= -bsd=usb -log=udp)\n");
+    printf("\n");
+    printf("  -dev9=<mode>      What the game sees of the DEV9 (network adapter and internal HDD),\n");
+    printf("                    when neutrino uses the DEV9 itself (ata, udpbd, udpfs, smb, nfs, -log=udp):\n");
+    printf("                    - hide  (game sees no network adapter and no HDD) (default)\n");
+    printf("                    - share (game may use the part neutrino does not use)\n");
+    printf("                    Default: share with an emulated HDD (-ata0/-ata1) and for\n");
+    printf("                    the games in compat.toml that use the HDD or network\n");
+    printf("\n");
+    printf("  -log=<mode>       Send neutrino's log to:\n");
+    printf("                    - no  (default)\n");
+    printf("                    - udp (UDP broadcast on port 18194, uses the network adapter)\n");
     printf("\n");
     printf("  -bsdfs=<driver>   Backing store fileystem drivers used for block device, supported are:\n");
     printf("                    - exfat (default)\n");
@@ -186,6 +199,10 @@ static int parse_cmdline_args(int argc, char *argv[], int *out_iELFArgcStart)
             sys.sGSM = &argv[i][5];
         else if (!strncmp(argv[i], "-cfg=", 5))
             sys.sCFGFile = &argv[i][5];
+        else if (!strncmp(argv[i], "-dev9=", 6))
+            sys.sDEV9 = &argv[i][6];
+        else if (!strncmp(argv[i], "-log=", 5))
+            sys.sLog = &argv[i][5];
         else if (!strncmp(argv[i], "-cwd=", 5))
             continue; // already handled before config loading
         else if (!strncmp(argv[i], "-dbc", 4))
@@ -410,6 +427,118 @@ static uint8_t *build_irx_table(int dvd_active)
 }
 
 /*
+ * DEV9 (network adapter and internal HDD): the parts neutrino uses itself,
+ * and whether the game may use the rest (-dev9=hide|share)
+ */
+static int dev9_use_ata, dev9_use_net, dev9_use_dvr;
+
+static int dev9_used(void)
+{
+    return dev9_use_ata || dev9_use_net || dev9_use_dvr;
+}
+
+// The old driver variants, now options
+static const struct {
+    const char *name;
+    const char *bsd;
+    const char *dev9;
+    const char *log;
+} bsd_alias[] = {
+    {"ata-net",   "ata",   "share", NULL},
+    {"udpbd-hdd", "udpbd", "share", NULL},
+    {"udpfs-hdd", "udpfs", "share", NULL},
+    {"usb-debug", "usb",   NULL,    "udp"},
+};
+
+static void bsd_apply_alias(void)
+{
+    unsigned int i;
+
+    for (i = 0; i < sizeof(bsd_alias) / sizeof(bsd_alias[0]); i++) {
+        if (strcmp(sys.sBSD, bsd_alias[i].name) != 0)
+            continue;
+        printf("INFO: -bsd=%s is now -bsd=%s %s%s\n", bsd_alias[i].name, bsd_alias[i].bsd,
+               bsd_alias[i].dev9 ? "-dev9=" : "-log=", bsd_alias[i].dev9 ? bsd_alias[i].dev9 : bsd_alias[i].log);
+        sys.sBSD = (char *)bsd_alias[i].bsd;
+        if (bsd_alias[i].dev9 != NULL && sys.sDEV9 == NULL)
+            sys.sDEV9 = (char *)bsd_alias[i].dev9;
+        if (bsd_alias[i].log != NULL && sys.sLog == NULL)
+            sys.sLog = (char *)bsd_alias[i].log;
+        return;
+    }
+}
+
+static const char *dev9_mode(int ata_emu)
+{
+    if (dev9_use_dvr)
+        return "share"; // the PSX DVR shares it with the console
+    if (sys.sDEV9 != NULL)
+        return sys.sDEV9;
+    if (ata_emu)
+        return "share"; // the game's HDD modules need DEV9 for the emulated HDD
+    if (sys.sDEV9Game != NULL) {
+        if (!strcmp(sys.sDEV9Game, "hide") || !strcmp(sys.sDEV9Game, "share"))
+            return sys.sDEV9Game;
+        printf("WARNING: per-game dev9 = \"%s\" not supported\n", sys.sDEV9Game);
+    }
+    return "hide";
+}
+
+// The game's DEV9: neutrino's DEV9 driver, and the game's modules for the
+// parts neutrino uses faked
+static int dev9_apply(const char *mode)
+{
+    int hide = !strcmp(mode, "hide");
+
+    printf("DEV9: neutrino uses the %s, %s\n",
+           dev9_use_dvr ? "DVR" : (dev9_use_ata && dev9_use_net) ? "HDD and network" : dev9_use_ata ? "HDD" : "network",
+           hide ? "the game sees no DEV9" : "the game may use the rest");
+    if (hide)
+        return load_config_file("dev9-hide", NULL);
+    if (load_config_file("dev9-share", NULL) < 0)
+        return -1;
+    if (dev9_use_ata && load_config_file("dev9-fake-ata", NULL) < 0)
+        return -1;
+    if (dev9_use_net && load_config_file("dev9-fake-net", NULL) < 0)
+        return -1;
+    return 0;
+}
+
+// dev9-load.toml's DEV9: done after the load environment, the game's DEV9
+// config takes its place. The entry stays (other code may point into the
+// list), without a name or environment.
+static void dev9_load_drop(void)
+{
+    struct SModule *m = modlist_get_by_name(&drv.mod, "dev9_ns.irx");
+
+    if (m == NULL || m->env != MOD_ENV_LE)
+        return;
+    free(m->pData);
+    m->pData = NULL;
+    m->iSize = 0;
+    m->env   = 0;
+    m->sFileName[0] = '\0';
+}
+
+// Modules added after the IOP reboot: read before it, or (QuickBoot) now
+static int modules_late_ready(void)
+{
+    int i;
+
+    config_preload_fill(&drv.mod);
+    for (i = 0; i < drv.mod.count; i++) {
+        struct SModule *pm = &drv.mod.mod[i];
+        if (!(pm->env & MOD_ENV_EE) || pm->pData != NULL)
+            continue;
+        if (sys.bQuickBoot == 0 || module_load(pm) < 0) {
+            printf("ERROR: module %s is not loaded\n", pm->sFileName);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/*
  * Main neutrino loader function
  */
 int main(int argc, char *argv[])
@@ -422,6 +551,7 @@ int main(int argc, char *argv[])
     int64_t iso_size = 0;
     uint32_t layer1_lba_start = 0;
     int iELFArgcStart;
+    int dev9_late = 0;
 
     printf("--------------------------------\n");
     printf("- Neutrino PS2 Device Emulator\n");
@@ -644,10 +774,80 @@ int main(int argc, char *argv[])
     /*
      * Load backing store driver settings
      */
+    bsd_apply_alias();
+    if (sys.sLog != NULL && !strcmp(sys.sLog, "no"))
+        sys.sLog = NULL;
+    if (sys.sLog != NULL && strcmp(sys.sLog, "udp") != 0) {
+        printf("ERROR: -log=%s not supported\n", sys.sLog);
+        return -1;
+    }
+    if (sys.sDEV9 != NULL && strcmp(sys.sDEV9, "hide") != 0 && strcmp(sys.sDEV9, "share") != 0) {
+        printf("ERROR: -dev9=%s not supported\n", sys.sDEV9);
+        return -1;
+    }
+
+    toml_result_t toml_bsd = {0};
+    if (strcmp(sys.sBSD, "no") != 0) {
+        toml_bsd = load_config_file_toml("bsd", sys.sBSD);
+        if (!toml_bsd.ok) {
+            printf("ERROR: driver %s failed\n", sys.sBSD);
+            return -1;
+        }
+        // The DEV9 parts it uses
+        toml_datum_t use = toml_get(toml_bsd.toptab, "dev9_use");
+        if (use.type == TOML_STRING) {
+            if (!strcmp(use.u.s, "ata"))
+                dev9_use_ata = 1;
+            else if (!strcmp(use.u.s, "net"))
+                dev9_use_net = 1;
+            else if (!strcmp(use.u.s, "dvr"))
+                dev9_use_dvr = 1;
+            else
+                printf("WARNING: dev9_use = \"%s\" not supported\n", use.u.s);
+        }
+    }
+    int log_modules = (sys.sLog != NULL && !dev9_use_net); // a network driver has them already
+    if (sys.sLog != NULL)
+        dev9_use_net = 1;
+
+    if (strcmp(sATAMode, "no") != 0 && dev9_use_ata) {
+        printf("ERROR: HDD emulation (-ata0/-ata1) is not possible with -bsd=ata:\n");
+        printf("       the internal HDD is in use by neutrino\n");
+        return -1;
+    }
+    if (strcmp(sATAMode, "no") != 0 && dev9_used() && sys.sDEV9 != NULL && !strcmp(sys.sDEV9, "hide")) {
+        printf("ERROR: -dev9=hide: the game would not find the emulated HDD (-ata0/-ata1)\n");
+        return -1;
+    }
+
+    /*
+     * DEV9 first: neutrino's drivers need it. Which DEV9 the game sees depends
+     * on the game: without a game ID yet (-elf=auto), the choice is made after
+     * the IOP reboot, from the configs read now
+     */
+    if (dev9_used()) {
+        if (strcmp(sys.sELFFile, "auto") != 0) {
+            if (dev9_apply(dev9_mode(strcmp(sATAMode, "no") != 0)) < 0)
+                return -1;
+        } else {
+            if (load_config_file("dev9-load", NULL) < 0)
+                return -1;
+            if (sys.bQuickBoot == 0) {
+                config_preload_file("dev9-hide");
+                config_preload_file("dev9-share");
+                config_preload_file("dev9-fake-ata");
+                config_preload_file("dev9-fake-net");
+            }
+            dev9_late = 1;
+        }
+    }
+
     if (!strcmp(sys.sBSD, "no")) {
         // Load nothing
     } else {
-        if (load_config_file("bsd", sys.sBSD) < 0) {
+        int rv = load_config(toml_bsd.toptab);
+        toml_free(toml_bsd);
+        if (rv < 0) {
             printf("ERROR: driver %s failed\n", sys.sBSD);
             return -1;
         }
@@ -663,6 +863,11 @@ int main(int argc, char *argv[])
             printf("ERROR: driver %s failed\n", sys.sBSDFS);
             return -1;
         }
+    }
+
+    if (log_modules && load_config_file("log", sys.sLog) < 0) {
+        printf("ERROR: log %s failed\n", sys.sLog);
+        return -1;
     }
 
     /*
@@ -898,6 +1103,16 @@ int main(int argc, char *argv[])
                 }
             }
         }
+
+        // The game's DEV9, now that the game is known
+        if (dev9_late) {
+            dev9_load_drop();
+            if (dev9_apply(dev9_mode(strcmp(sATAMode, "no") != 0)) < 0)
+                return -1;
+            if (modules_late_ready() < 0)
+                return -1;
+        }
+
         // Now free the entire compat.toml table, we no longer need it
         toml_free(toml_compat);
     }

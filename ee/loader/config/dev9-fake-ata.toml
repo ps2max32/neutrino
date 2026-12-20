@@ -1,0 +1,24 @@
+# Name of loaded config, to show to user
+name = "DEV9 shared: the HDD is neutrino's"
+
+# The game must not reach the internal HDD: neutrino reads it, and the atad
+# library of its driver (ata_bd) would give the game direct access to it.
+# So the game's HDD stack fails as if there were no HDD.
+[[fake]]
+file = "ATAD.IRX"
+name = "atad_driver"
+version = 0x0207
+loadrv = 0 # 0=ok, -xxx=error code (module not loaded)
+startrv = 1 # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
+[[fake]]
+file = "HDD.IRX"
+name = "hdd_driver"
+version = 0x0101
+loadrv = -200 # KE_LINKERR, as without atad
+startrv = 1   # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
+[[fake]]
+file = "PFS.IRX"
+name = "pfs_driver"
+version = 0x0101
+loadrv = -200 # KE_LINKERR, as without hdd
+startrv = 1   # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
