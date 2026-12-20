@@ -1,0 +1,185 @@
+== V241
+setup: init=1 ready=2 type=14 mmode=1 pvd=1 size=1622400
+setup: ref=1; unbroken read of 256 sectors with a seek: rd=1 t=555989 err=0 cb=1[1@556038/e0]
+idle thread: brk=1 t_brk=23 sync=done t_sync=28 err=1 st=a cb=0
+  next: rd=1 t=284885 err=0 ok=1 cb=1[1@292084/e0]
+idle suspend: brk=1 t_brk=23 sync=done t_sync=28 err=1 st=a cb=0
+  next: rd=1 t=88877 err=0 ok=1 cb=1[1@96069/e0]
+idle alarm: brk=1 t_brk=350 sync=done t_sync=29 err=1 st=a cb=0 ic=1
+  next: rd=1 t=75132 err=0 ok=1 cb=1[1@82326/e0]
+read seek thread +0: rd=1 brk=1 t_brk=124 sync=done t_sync=361365 err=0 st=a cb=1[8@361470/e0] wr=0 ok=0
+  next: rd=1 t=262953 err=0 ok=1 cb=1[1@270173/e0]
+read seek thread +3000: rd=1 brk=1 t_brk=3195 sync=done t_sync=343 err=1 st=6 cb=1[8@3452/e1] wr=0 ok=0
+  next: rd=1 t=286515 err=0 ok=1 cb=1[1@293689/e0]
+read seq thread +15000: rd=1 brk=1 t_brk=15197 sync=done t_sync=345 err=1 st=a cb=1[8@15462/e1] wr=48 ok=48
+  next: rd=1 t=230323 err=0 ok=1 cb=1[1@237495/e0]
+read seek suspend +0: rd=1 brk=1 t_brk=124 sync=done t_sync=359412 err=0 st=a cb=1[8@359536/e0] wr=0 ok=0
+  next: rd=1 t=223071 err=0 ok=1 cb=1[1@230270/e0]
+read seek suspend +3000: rd=1 brk=1 t_brk=3199 sync=done t_sync=344 err=1 st=6 cb=1[8@3458/e1] wr=0 ok=0
+  next: rd=1 t=287566 err=0 ok=1 cb=1[1@294709/e0]
+read seq suspend +15000: rd=1 brk=1 t_brk=15204 sync=done t_sync=347 err=1 st=a cb=1[8@15471/e1] wr=48 ok=48
+  next: rd=1 t=190970 err=0 ok=1 cb=1[1@198115/e0]
+read seek alarm +0: rd=1 brk=1 t_brk=457 sync=done t_sync=405 err=1 st=6 cb=1[8@661/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=255629 err=0 ok=1 cb=1[1@262801/e0]
+read seek alarm +3000: rd=1 brk=1 t_brk=3224 sync=done t_sync=405 err=1 st=6 cb=1[8@3425/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=287557 err=0 ok=1 cb=1[1@294495/e0]
+read seq alarm +15000: rd=1 brk=1 t_brk=15368 sync=done t_sync=406 err=1 st=a cb=1[8@15568/e1] ic=1 wr=48 ok=48
+  next: rd=1 t=191084 err=0 ok=1 cb=1[1@198254/e0]
+seek thread +3000: seek=1 brk=1 t_brk=3133 sync=done t_sync=279530 err=0 st=a cb=1[8@282607/e0]
+  next: rd=1 t=238090 err=0 ok=1 cb=1[1@245279/e0]
+seek suspend +3000: seek=1 brk=1 t_brk=3132 sync=done t_sync=278108 err=0 st=a cb=1[8@281202/e0]
+  next: rd=1 t=239492 err=0 ok=1 cb=1[1@246384/e0]
+chain thread +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15203 sync=done t_sync=29 err=1 st=a cb=7[1@1920/e0,1@3836/e0,1@5790/e0,1@7755/e0,1@9698/e0,1@11633/e0,8@15418/e1]
+  next: rd=1 t=215769 err=0 ok=1 cb=1[1@222918/e0]
+chain suspend +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15206 sync=done t_sync=29 err=1 st=a cb=7[1@1917/e0,1@3841/e0,1@5769/e0,1@7737/e0,1@9641/e0,1@11547/e0,8@15424/e1]
+  next: rd=1 t=217254 err=0 ok=1 cb=1[1@224399/e0]
+end
+
+== V242
+setup: init=1 ready=2 type=14 mmode=1 pvd=1 size=1622400
+setup: ref=1; unbroken read of 256 sectors with a seek: rd=1 t=574830 err=0 cb=1[1@574905/e0]
+idle thread: brk=1 t_brk=50 sync=done t_sync=28 err=1 st=a cb=0
+  next: rd=1 t=283445 err=0 ok=1 cb=1[1@290618/e0]
+idle suspend: brk=1 t_brk=23 sync=done t_sync=28 err=1 st=a cb=0
+  next: rd=1 t=85649 err=0 ok=1 cb=1[1@92574/e0]
+idle alarm: brk=1 t_brk=348 sync=done t_sync=30 err=1 st=a cb=0 ic=1
+  next: rd=1 t=110203 err=0 ok=1 cb=1[1@117350/e0]
+read seek thread +0: rd=1 brk=1 t_brk=126 sync=done t_sync=362843 err=0 st=a cb=1[8@362870/e0] wr=0 ok=0
+  next: rd=1 t=265371 err=0 ok=1 cb=1[1@272522/e0]
+read seek thread +3000: rd=1 brk=1 t_brk=3203 sync=done t_sync=344 err=1 st=6 cb=1[8@3460/e1] wr=0 ok=0
+  next: rd=1 t=250407 err=0 ok=1 cb=1[1@257599/e0]
+read seq thread +15000: rd=1 brk=1 t_brk=15205 sync=done t_sync=349 err=1 st=a cb=1[8@15473/e1] wr=48 ok=48
+  next: rd=1 t=190223 err=0 ok=1 cb=1[1@197376/e0]
+read seek suspend +0: rd=1 brk=1 t_brk=125 sync=done t_sync=366774 err=0 st=a cb=1[8@366875/e0] wr=0 ok=0
+  next: rd=1 t=263452 err=0 ok=1 cb=1[1@270643/e0]
+read seek suspend +3000: rd=1 brk=1 t_brk=3197 sync=done t_sync=351 err=1 st=12 cb=1[8@3458/e1] wr=0 ok=0
+  next: rd=1 t=298746 err=0 ok=1 cb=1[1@305895/e0]
+read seq suspend +15000: rd=1 brk=1 t_brk=15199 sync=done t_sync=348 err=1 st=a cb=1[8@15471/e1] wr=48 ok=48
+  next: rd=1 t=230607 err=0 ok=1 cb=1[1@237776/e0]
+read seek alarm +0: rd=1 brk=1 t_brk=454 sync=done t_sync=346 err=1 st=6 cb=1[8@742/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=286488 err=0 ok=1 cb=1[1@293657/e0]
+read seek alarm +3000: rd=1 brk=1 t_brk=3218 sync=done t_sync=412 err=1 st=6 cb=1[8@3423/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=270187 err=0 ok=1 cb=1[1@277334/e0]
+read seq alarm +15000: rd=1 brk=1 t_brk=15167 sync=done t_sync=413 err=1 st=a cb=1[8@15368/e1] ic=1 wr=48 ok=48
+  next: rd=1 t=231086 err=0 ok=1 cb=1[1@237975/e0]
+seek thread +3000: seek=1 brk=1 t_brk=3131 sync=done t_sync=271021 err=0 st=a cb=1[8@274057/e0]
+  next: rd=1 t=243140 err=0 ok=1 cb=1[1@250044/e0]
+seek suspend +3000: seek=1 brk=1 t_brk=3134 sync=done t_sync=270270 err=0 st=a cb=1[8@273407/e0]
+  next: rd=1 t=283418 err=0 ok=1 cb=1[1@290612/e0]
+chain thread +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15198 sync=done t_sync=30 err=1 st=a cb=7[1@1943/e0,1@3880/e0,1@5782/e0,1@7707/e0,1@9611/e0,1@11526/e0,8@15416/e1]
+  next: rd=1 t=215819 err=0 ok=1 cb=1[1@222967/e0]
+chain suspend +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15196 sync=done t_sync=31 err=1 st=a cb=7[1@1961/e0,1@3978/e0,1@5934/e0,1@7930/e0,1@9885/e0,1@11785/e0,8@15416/e1]
+  next: rd=1 t=176077 err=0 ok=1 cb=1[1@183222/e0]
+end
+
+== V243
+setup: init=1 ready=2 type=14 mmode=1 pvd=1 size=1622400
+setup: ref=1; unbroken read of 256 sectors with a seek: rd=1 t=582592 err=0 cb=1[1@582618/e0]
+idle thread: brk=1 t_brk=23 sync=done t_sync=29 err=1 st=a cb=0
+  next: rd=1 t=283367 err=0 ok=1 cb=1[1@290612/e0]
+idle suspend: brk=1 t_brk=24 sync=done t_sync=29 err=1 st=a cb=0
+  next: rd=1 t=84283 err=0 ok=1 cb=1[1@91412/e0]
+idle alarm: brk=1 t_brk=350 sync=done t_sync=30 err=1 st=a cb=0 ic=1
+  next: rd=1 t=110471 err=0 ok=1 cb=1[1@117600/e0]
+read seek thread +0: rd=1 brk=1 t_brk=122 sync=done t_sync=369810 err=0 st=a cb=1[8@369888/e0] wr=0 ok=0
+  next: rd=1 t=263744 err=0 ok=1 cb=1[1@270893/e0]
+read seek thread +3000: rd=1 brk=1 t_brk=3198 sync=done t_sync=346 err=1 st=6 cb=1[8@3450/e1] wr=0 ok=0
+  next: rd=1 t=284744 err=0 ok=1 cb=1[1@291891/e0]
+read seq thread +15000: rd=1 brk=1 t_brk=15203 sync=done t_sync=344 err=1 st=a cb=1[8@15463/e1] wr=48 ok=48
+  next: rd=1 t=189769 err=0 ok=1 cb=1[1@196922/e0]
+read seek suspend +0: rd=1 brk=1 t_brk=122 sync=done t_sync=356814 err=0 st=a cb=1[8@356943/e0] wr=0 ok=0
+  next: rd=1 t=262688 err=0 ok=1 cb=1[1@269879/e0]
+read seek suspend +3000: rd=1 brk=1 t_brk=3195 sync=done t_sync=346 err=1 st=6 cb=1[8@3452/e1] wr=0 ok=0
+  next: rd=1 t=251723 err=0 ok=1 cb=1[1@258845/e0]
+read seq suspend +15000: rd=1 brk=1 t_brk=15202 sync=done t_sync=345 err=1 st=a cb=1[8@15463/e1] wr=48 ok=48
+  next: rd=1 t=190690 err=0 ok=1 cb=1[1@197814/e0]
+read seek alarm +0: rd=1 brk=1 t_brk=453 sync=done t_sync=341 err=1 st=6 cb=1[8@733/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=250615 err=0 ok=1 cb=1[1@257740/e0]
+read seek alarm +3000: rd=1 brk=1 t_brk=3197 sync=done t_sync=343 err=1 st=12 cb=1[8@3469/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=286908 err=0 ok=1 cb=1[1@294058/e0]
+read seq alarm +15000: rd=1 brk=1 t_brk=15367 sync=done t_sync=407 err=1 st=a cb=1[8@15569/e1] ic=1 wr=48 ok=48
+  next: rd=1 t=189964 err=0 ok=1 cb=1[1@197091/e0]
+seek thread +3000: seek=1 brk=1 t_brk=3123 sync=done t_sync=295706 err=0 st=a cb=1[8@298883/e0]
+  next: rd=1 t=264558 err=0 ok=1 cb=1[1@271704/e0]
+seek suspend +3000: seek=1 brk=1 t_brk=3127 sync=done t_sync=265549 err=0 st=a cb=1[8@268732/e0]
+  next: rd=1 t=249928 err=0 ok=1 cb=1[1@257099/e0]
+chain thread +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15199 sync=done t_sync=30 err=1 st=a cb=7[1@1993/e0,1@3931/e0,1@5899/e0,1@7860/e0,1@9759/e0,1@11655/e0,8@15414/e1]
+  next: rd=1 t=216996 err=0 ok=1 cb=1[1@224146/e0]
+chain suspend +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15225 sync=done t_sync=30 err=1 st=a cb=7[1@1956/e0,1@3872/e0,1@5767/e0,1@7679/e0,1@9575/e0,1@11503/e0,8@15477/e1]
+  next: rd=1 t=216987 err=0 ok=1 cb=1[1@224160/e0]
+end
+
+== V250
+setup: init=1 ready=2 type=14 mmode=1 pvd=1 size=1622400
+setup: ref=1; unbroken read of 256 sectors with a seek: rd=1 t=562913 err=0 cb=1[1@562979/e0]
+idle thread: brk=1 t_brk=23 sync=done t_sync=27 err=1 st=a cb=0
+  next: rd=1 t=243557 err=0 ok=1 cb=1[1@250746/e0]
+idle suspend: brk=1 t_brk=23 sync=done t_sync=27 err=1 st=a cb=0
+  next: rd=1 t=85636 err=0 ok=1 cb=1[1@92860/e0]
+idle alarm: brk=1 t_brk=346 sync=done t_sync=29 err=1 st=a cb=0 ic=1
+  next: rd=1 t=111628 err=0 ok=1 cb=1[1@118591/e0]
+read seek thread +0: rd=1 brk=1 t_brk=162 sync=done t_sync=369179 err=0 st=a cb=1[8@369231/e0] wr=0 ok=0
+  next: rd=1 t=264146 err=0 ok=1 cb=1[1@271369/e0]
+read seek thread +3000: rd=1 brk=1 t_brk=3237 sync=done t_sync=345 err=1 st=12 cb=1[8@3487/e1] wr=0 ok=0
+  next: rd=1 t=253629 err=0 ok=1 cb=1[1@260815/e0]
+read seq thread +15000: rd=1 brk=1 t_brk=15244 sync=done t_sync=351 err=1 st=a cb=1[8@15505/e1] wr=48 ok=48
+  next: rd=1 t=270870 err=0 ok=1 cb=1[1@278055/e0]
+read seek suspend +0: rd=1 brk=1 t_brk=161 sync=done t_sync=357308 err=0 st=a cb=1[8@357369/e0] wr=0 ok=0
+  next: rd=1 t=304867 err=0 ok=1 cb=1[1@312076/e0]
+read seek suspend +3000: rd=1 brk=1 t_brk=3236 sync=done t_sync=347 err=1 st=6 cb=1[8@3487/e1] wr=0 ok=0
+  next: rd=1 t=287123 err=0 ok=1 cb=1[1@294331/e0]
+read seq suspend +15000: rd=1 brk=1 t_brk=15246 sync=done t_sync=349 err=1 st=a cb=1[8@15510/e1] wr=48 ok=48
+  next: rd=1 t=190826 err=0 ok=1 cb=1[1@198048/e0]
+read seek alarm +0: rd=1 brk=1 t_brk=494 sync=done t_sync=346 err=1 st=6 cb=1[8@776/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=251943 err=0 ok=1 cb=1[1@259167/e0]
+read seek alarm +3000: rd=1 brk=1 t_brk=3241 sync=done t_sync=406 err=1 st=6 cb=1[8@3441/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=253296 err=0 ok=1 cb=1[1@260482/e0]
+read seq alarm +15000: rd=1 brk=1 t_brk=15376 sync=done t_sync=348 err=1 st=a cb=1[8@15660/e1] ic=1 wr=48 ok=48
+  next: rd=1 t=231097 err=0 ok=1 cb=1[1@238281/e0]
+seek thread +3000: seek=1 brk=1 t_brk=3168 sync=done t_sync=281230 err=0 st=a cb=1[8@284407/e0]
+  next: rd=1 t=236894 err=0 ok=1 cb=1[1@244119/e0]
+seek suspend +3000: seek=1 brk=1 t_brk=3165 sync=done t_sync=299195 err=0 st=a cb=1[8@302370/e0]
+  next: rd=1 t=257480 err=0 ok=1 cb=1[1@264687/e0]
+chain thread +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15247 sync=done t_sync=28 err=1 st=a cb=7[1@2029/e0,1@4048/e0,1@6015/e0,1@8010/e0,1@10003/e0,1@11948/e0,8@15460/e1]
+  next: rd=1 t=176385 err=0 ok=1 cb=1[1@183624/e0]
+chain suspend +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15250 sync=done t_sync=27 err=1 st=a cb=7[1@1967/e0,1@3919/e0,1@5831/e0,1@7780/e0,1@9774/e0,1@11750/e0,8@15466/e1]
+  next: rd=1 t=177066 err=0 ok=1 cb=1[1@184272/e0]
+end
+
+== V252
+setup: init=1 ready=2 type=14 mmode=1 pvd=1 size=1622400
+setup: ref=1; unbroken read of 256 sectors with a seek: rd=1 t=572455 err=0 cb=1[1@572253/e0]
+idle thread: brk=1 t_brk=22 sync=done t_sync=27 err=1 st=a cb=0
+  next: rd=1 t=244693 err=0 ok=1 cb=1[1@251877/e0]
+idle suspend: brk=1 t_brk=23 sync=done t_sync=28 err=1 st=a cb=0
+  next: rd=1 t=88310 err=0 ok=1 cb=1[1@95533/e0]
+idle alarm: brk=1 t_brk=347 sync=done t_sync=29 err=1 st=a cb=0 ic=1
+  next: rd=1 t=110763 err=0 ok=1 cb=1[1@117984/e0]
+read seek thread +0: rd=1 brk=1 t_brk=158 sync=done t_sync=369824 err=0 st=a cb=1[8@369982/e0] wr=0 ok=0
+  next: rd=1 t=264681 err=0 ok=1 cb=1[1@271957/e0]
+read seek thread +3000: rd=1 brk=1 t_brk=3239 sync=done t_sync=346 err=1 st=6 cb=1[8@3489/e1] wr=0 ok=0
+  next: rd=1 t=287441 err=0 ok=1 cb=1[1@294404/e0]
+read seq thread +15000: rd=1 brk=1 t_brk=15239 sync=done t_sync=348 err=1 st=a cb=1[8@15498/e1] wr=48 ok=48
+  next: rd=1 t=230575 err=0 ok=1 cb=1[1@237855/e0]
+read seek suspend +0: rd=1 brk=1 t_brk=161 sync=done t_sync=359884 err=0 st=a cb=1[8@360044/e0] wr=0 ok=0
+  next: rd=1 t=265085 err=0 ok=1 cb=1[1@272288/e0]
+read seek suspend +3000: rd=1 brk=1 t_brk=3234 sync=done t_sync=348 err=1 st=6 cb=1[8@3484/e1] wr=0 ok=0
+  next: rd=1 t=288056 err=0 ok=1 cb=1[1@295210/e0]
+read seq suspend +15000: rd=1 brk=1 t_brk=15245 sync=done t_sync=352 err=1 st=a cb=1[8@15505/e1] wr=48 ok=48
+  next: rd=1 t=229796 err=0 ok=1 cb=1[1@237055/e0]
+read seek alarm +0: rd=1 brk=1 t_brk=487 sync=done t_sync=405 err=1 st=6 cb=1[8@699/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=288141 err=0 ok=1 cb=1[1@295318/e0]
+read seek alarm +3000: rd=1 brk=1 t_brk=3258 sync=done t_sync=348 err=1 st=6 cb=1[8@3534/e1] ic=1 wr=0 ok=0
+  next: rd=1 t=287572 err=0 ok=1 cb=1[1@294794/e0]
+read seq alarm +15000: rd=1 brk=1 t_brk=15358 sync=done t_sync=350 err=1 st=a cb=1[8@15644/e1] ic=1 wr=48 ok=48
+  next: rd=1 t=190053 err=0 ok=1 cb=1[1@197277/e0]
+seek thread +3000: seek=1 brk=1 t_brk=3161 sync=done t_sync=282387 err=0 st=a cb=1[8@285556/e0]
+  next: rd=1 t=278212 err=0 ok=1 cb=1[1@285393/e0]
+seek suspend +3000: seek=1 brk=1 t_brk=3165 sync=done t_sync=296300 err=0 st=a cb=1[8@299434/e0]
+  next: rd=1 t=222719 err=0 ok=1 cb=1[1@229992/e0]
+chain thread +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15247 sync=done t_sync=25 err=1 st=a cb=7[1@1960/e0,1@3911/e0,1@5855/e0,1@7855/e0,1@9835/e0,1@11785/e0,8@15455/e1]
+  next: rd=1 t=176190 err=0 ok=1 cb=1[1@183373/e0]
+chain suspend +15000: rd=1 brk=1 reads=7 after_brk=0 refused=0 t_brk=15247 sync=done t_sync=26 err=1 st=a cb=7[1@1962/e0,1@3902/e0,1@5871/e0,1@7833/e0,1@9791/e0,1@11768/e0,8@15460/e1]
+  next: rd=1 t=176562 err=0 ok=1 cb=1[1@183761/e0]
+end
+
