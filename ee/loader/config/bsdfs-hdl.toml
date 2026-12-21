@@ -6,10 +6,6 @@ name = "HDLoader filesystem driver"
 
 # Modules to load in load environment
 [[module]]
-file = "ps2hdd-bdm.irx"
-args = ["-o", "4", "-n", "20"]
-env = ["LE"]
-[[module]]
 file = "hdlfs.irx"
 env = ["LE"]
 
