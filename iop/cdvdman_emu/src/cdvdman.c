@@ -307,6 +307,12 @@ void cdvdman_cb_event(int reason)
 }
 
 //--------------------------------------------------------------
+int cdvdman_has_callback(void)
+{
+    return cb_data.user_cb != NULL;
+}
+
+//--------------------------------------------------------------
 // Fire callback from interrupt context
 static unsigned int event_alarm_cb(void *args)
 {

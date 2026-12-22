@@ -585,6 +585,36 @@ void cdvdman_read_unlock(void)
     SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED);
 }
 
+// 100us of the 36.864MHz system clock
+#define CMD_START_DELAY 3687
+
+static unsigned int cdvdman_start_alarm(void *args)
+{
+    iSignalSema(cdrom_rthread_sema);
+    return 0;
+}
+
+// Let the read thread execute the command in cdvdman_stat.req.
+//
+// The real CDVDMAN writes the command to the drive and returns: the caller
+// keeps the CPU, and the drive is done long after that. The read thread has a
+// high priority: woken here it would take the CPU from the caller inside its
+// call, and the caller may not get it back before the command is done, when
+// other threads are busy. Its callback then comes before the call returned,
+// which some games cannot handle (Neversoft's FILEIO.IRX of Guitar Hero III
+// marks itself busy during sceCdRead, a callback at that time reads no
+// further: loading never ends). So with a callback, and called from a thread,
+// the command starts a little later
+static void cdvdman_start_command(int intct, enum ECallSource source)
+{
+    iop_sys_clock_t delay = {CMD_START_DELAY, 0};
+
+    if (intct)
+        iSignalSema(cdrom_rthread_sema);
+    else if (source != ECS_EXTERNAL || !cdvdman_has_callback() || SetAlarm(&delay, &cdvdman_start_alarm, NULL) != 0)
+        SignalSema(cdrom_rthread_sema);
+}
+
 static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum ECallSource source, void *owner)
 {
     int OldState;
@@ -641,10 +671,7 @@ static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mod
     // Wake up read thread for processing the read request
     //
     //M_DEBUG("%s: waking up thread...\n", __FUNCTION__);
-    if (intct)
-        iSignalSema(cdrom_rthread_sema);
-    else
-        SignalSema(cdrom_rthread_sema);
+    cdvdman_start_command(intct, source);
     //M_DEBUG("%s: waking up thread...done\n", __FUNCTION__);
 
     return 1;
@@ -677,10 +704,7 @@ int cdvdman_ncmd(int func, u32 lsn)
     cdvdman_stat.req.owner = NULL;
     CpuResumeIntr(OldState);
 
-    if (intct)
-        iSignalSema(cdrom_rthread_sema);
-    else
-        SignalSema(cdrom_rthread_sema);
+    cdvdman_start_command(intct, ECS_EXTERNAL);
     return 1;
 }
 
