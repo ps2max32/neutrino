@@ -109,7 +109,6 @@ copy:
 	cp $(PS2MAX_IRX)/bdm.irx               ee/loader/modules
 	cp $(PS2MAX_IRX)/bdmfs_fatfs.irx       ee/loader/modules
 	cp $(PS2MAX_IRX)/ata_bd.irx            ee/loader/modules
-	cp $(PS2MAX_IRX)/ps2hdd-bdm.irx        ee/loader/modules
 	cp $(PS2MAX_IRX)/usbd_mini.irx         ee/loader/modules
 	cp $(OUT)/irx/mxumass_mini.irx         ee/loader/modules
 	cp $(OUT)/irx/mx4sio_bd_mini.irx          ee/loader/modules

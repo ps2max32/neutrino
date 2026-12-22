@@ -3,7 +3,7 @@
 #include <errno.h>
 #include <string.h>
 #include <stdint.h>
-#include <hdd-ioctl.h>
+#include <bdm.h>
 #include <usbhdfsd-common.h>
 #include "mprintf.h"
 
@@ -33,59 +33,91 @@ typedef struct // size = 1024
 
 #define HDL_GAME_DATA_OFFSET 0x100000 // Sector 0x800 in the extended attribute area.
 #define HDL_FS_MAGIC         0x1337
+#define APA_MAGIC            0x00415041 // "APA\0"
+#define APA_FLAG_SUB         0x0001
+#define APA_MAX_PARTITIONS   0x10000
+#define HDL_MAX_PARTITIONS   65
 
-hdl_apa_header file_hdl;
-uint64_t file_offset = 0;
-uint64_t file_size = 0;
+typedef struct
+{
+    u32 checksum;
+    u32 magic;
+    u32 next;
+    u32 prev;
+    char id[32];
+    char rpwd[8];
+    char fpwd[8];
+    u32 start;
+    u32 length;
+    u16 type;
+    u16 flags;
+} apa_header_t;
+
+static struct block_device *bd = NULL;
+static hdl_apa_header file_hdl __attribute__((aligned(16)));
+static u8 sector_buffer[512] __attribute__((aligned(16)));
+static uint64_t file_offset = 0;
+static uint64_t file_size = 0;
+
+static struct block_device *find_apa_bd(void)
+{
+    struct block_device *pbd[10] = {0};
+    int i;
+
+    bdm_get_bd(pbd, 10);
+    for (i = 0; i < 10; i++) {
+        const apa_header_t *hdr = (const apa_header_t *)sector_buffer;
+
+        if (pbd[i] == NULL)
+            continue;
+        if (pbd[i]->parNr != 0 || pbd[i]->sectorOffset != 0 || pbd[i]->sectorSize != 512)
+            continue;
+        if (pbd[i]->read(pbd[i], 0, sector_buffer, 1) != 1)
+            continue;
+        if (hdr->magic == APA_MAGIC && hdr->start == 0)
+            return pbd[i];
+    }
+
+    return NULL;
+}
 
 int hdl_init(iomanX_iop_device_t *d)
 {
+    (void)d;
     M_DEBUG("%s()\n", __FUNCTION__);
-
-    int fd = iomanX_dopen("hdd0:");
-    if (fd < 0) {
-        M_DEBUG("WARNING: unable to open hdd0 at this time:\n");
-        // Return succes so we can try to open hdd0 later
-        return 0;//-ENODEV;
-    }
-
-#ifdef DEBUG
-    iox_dirent_t dirent;
-    M_DEBUG("List of APA partitions:\n", __FUNCTION__);
-    while (iomanX_dread(fd, &dirent) > 0) {
-        M_DEBUG("  %s, mode=0x%x, attr=0x%x, size=%d\n", dirent.name, dirent.stat.mode, dirent.stat.attr, dirent.stat.size);
-    }
-#endif
-
-    iomanX_dclose(fd);
     return 0;
 }
 int hdl_deinit(iomanX_iop_device_t *d)
 {
+    (void)d;
     M_DEBUG("%s()\n", __FUNCTION__);
     return 0;
 }
 int hdl_format(iomanX_iop_file_t *f, const char *unk1, const char *unk2, void *unk3, int unk4)
 {
+    (void)f;
+    (void)unk1;
+    (void)unk2;
+    (void)unk3;
+    (void)unk4;
     M_DEBUG("%s() - not supported\n", __FUNCTION__);
     return -EIO;
 }
 int hdl_open(iomanX_iop_file_t *f, const char *name, int mode, int unk)
 {
-    iox_dirent_t dirent;
+    char target[161];
+    char part_id[33];
+    u32 lba = 0;
+    int n;
 
+    (void)f;
+    (void)unk;
     M_DEBUG("%s(%s, 0x%x)\n", __FUNCTION__, name, mode);
 
-    int fd = iomanX_dopen("hdd0:");
-    if (fd < 0) {
-        M_DEBUG("ERROR: unable to open hdd0:\n");
+    bd = find_apa_bd();
+    if (bd == NULL) {
+        M_DEBUG("ERROR: unable to find APA block device\n");
         return -ENODEV;
-    }
-
-    char *iso_ext = strstr(name, ".iso");
-    if (iso_ext != NULL) {
-        M_DEBUG("ignoring .iso extension\n");
-        *iso_ext = '\0'; // Terminate the string
     }
 
     while (name[0] == '/' || name[0] == '\\') {
@@ -93,27 +125,54 @@ int hdl_open(iomanX_iop_file_t *f, const char *name, int mode, int unk)
         name++;
     }
 
-    while (iomanX_dread(fd, &dirent) > 0) {
-        M_DEBUG("  %s, mode=0x%x, attr=0x%x, size=%d\n", dirent.name, dirent.stat.mode, dirent.stat.attr, dirent.stat.size);
-        if (dirent.stat.mode == HDL_FS_MAGIC && (dirent.stat.attr & APA_FLAG_SUB) == 0) {
+    strncpy(target, name, sizeof(target) - 1);
+    target[sizeof(target) - 1] = '\0';
+    char *iso_ext = strstr(target, ".iso");
+    if (iso_ext != NULL) {
+        M_DEBUG("ignoring .iso extension\n");
+        *iso_ext = '\0'; // Terminate the string
+    }
+
+    for (n = 0; n < APA_MAX_PARTITIONS; n++) {
+        const apa_header_t *hdr = (const apa_header_t *)sector_buffer;
+        u32 next;
+        u16 type;
+        u16 flags;
+
+        if (bd->read(bd, lba, sector_buffer, 1) != 1) {
+            bd = NULL;
+            return -EIO;
+        }
+        if (hdr->magic != APA_MAGIC || hdr->start != lba)
+            break;
+
+        next = hdr->next;
+        type = hdr->type;
+        flags = hdr->flags;
+        memcpy(part_id, hdr->id, 32);
+        part_id[32] = '\0';
+
+        M_DEBUG("  %s, type=0x%x, flags=0x%x, start=0x%x\n", part_id, type, flags, lba);
+        if (type == HDL_FS_MAGIC && (flags & APA_FLAG_SUB) == 0) {
             int i;
-
             // Note: The APA specification states that there is a 4KB area used for storing the partition's information, before the extended attribute area.
-            unsigned int lba = dirent.stat.private_5 + (HDL_GAME_DATA_OFFSET + 4096) / 512;
-            unsigned int nsectors = 2; // 2 * 512 = 1024 byte
+            u32 hdl_lba = lba + (HDL_GAME_DATA_OFFSET + 4096) / 512;
 
-            // Read HDLoader header
-            hddAtaTransfer_t *args = (hddAtaTransfer_t *)&file_hdl;
-            args->lba = lba;
-            args->size = nsectors;
-            if (iomanX_devctl("hdd0:", HDIOC_READSECTOR, args, sizeof(hddAtaTransfer_t), &file_hdl, nsectors * 512) != 0)
+            if (bd->read(bd, hdl_lba, &file_hdl, 2) != 2) {
+                bd = NULL;
                 return -EIO;
-
-            if (file_hdl.checksum != 0xdeadfeed) {
-                M_DEBUG("- HDL checksum invalid (0x%X, p5=0x%X)\n", file_hdl.checksum, dirent.stat.private_5);
-                continue;
             }
 
+            if (file_hdl.checksum != 0xdeadfeed) {
+                M_DEBUG("- HDL checksum invalid (0x%X, start=0x%X)\n", file_hdl.checksum, lba);
+                goto next_part;
+            }
+            if (file_hdl.num_partitions <= 0 || file_hdl.num_partitions > HDL_MAX_PARTITIONS) {
+                M_DEBUG("- HDL invalid num_partitions (%d)\n", file_hdl.num_partitions);
+                goto next_part;
+            }
+
+            file_hdl.gamename[sizeof(file_hdl.gamename) - 1] = '\0';
             M_DEBUG("- name = %s\n", file_hdl.gamename);
             M_DEBUG("- partitions:\n");
             // Get game fragments
@@ -121,7 +180,7 @@ int hdl_open(iomanX_iop_file_t *f, const char *name, int mode, int unk)
                 M_DEBUG("  - part[%d] dstart=%04uMiB, poffset=%04uMiB, psize=%04uMiB\n", i, file_hdl.part_specs[i].data_start / 2048, file_hdl.part_specs[i].part_offset / 512, file_hdl.part_specs[i].part_size / (1024*1024));
             }
 
-            if ((strcmp(file_hdl.gamename, name) == 0) || (strcmp(dirent.name, name) == 0)) {
+            if ((strcmp(file_hdl.gamename, target) == 0) || (strcmp(part_id, target) == 0)) {
                 // "open" the file
                 file_offset = 0;
                 file_size = 0;
@@ -133,13 +192,17 @@ int hdl_open(iomanX_iop_file_t *f, const char *name, int mode, int unk)
 
                 M_DEBUG("\n\n!!! Game found (%dMiB / %uB) !!!\n\n\n", (uint32_t)(file_size / (1024*1024)), (uint32_t)file_size);
 
-                iomanX_dclose(fd);
                 return 1; // the 1 and only file descriptor, for now...
             }
         }
+
+next_part:
+        if (next == 0)
+            break;
+        lba = next;
     }
 
-    iomanX_dclose(fd);
+    bd = NULL;
     return -EIO;
 }
 int hdl_close(iomanX_iop_file_t *f)
@@ -160,13 +223,15 @@ unsigned int get_part(u32 sector)
 
     return 0;
 }
-u8 sector_buffer[512];
 int hdl_read(iomanX_iop_file_t *f, void *buffer, int size)
 {
+    int size_left = size;
+
+    (void)f;
     M_DEBUG("%s(0x%x, %d)\n", __FUNCTION__, buffer, size);
 
-    hddAtaTransfer_t *args = (hddAtaTransfer_t *)&sector_buffer;
-    int size_left = size;
+    if (bd == NULL)
+        return -ENODEV;
 
     while (size_left > 0) {
         unsigned int file_sector = file_offset / 512;
@@ -181,16 +246,14 @@ int hdl_read(iomanX_iop_file_t *f, void *buffer, int size)
 
         M_DEBUG("reading %d bytes from lba %d, offset %d\n", size_read, hdd_sector, file_sector_offset);
 
-        args->lba = hdd_sector;
-        args->size = 1;
         if (size_read == 512) {
             // Read whole sector
-            if (iomanX_devctl("hdd0:", HDIOC_READSECTOR, args, sizeof(hddAtaTransfer_t), buffer, 512) != 0)
+            if (bd->read(bd, hdd_sector, buffer, 1) != 1)
                 return -EIO;
         }
         else {
             // Read part of sector via bounce buffer
-            if (iomanX_devctl("hdd0:", HDIOC_READSECTOR, args, sizeof(hddAtaTransfer_t), &sector_buffer, 512) != 0)
+            if (bd->read(bd, hdd_sector, sector_buffer, 1) != 1)
                 return -EIO;
             memcpy(buffer, sector_buffer + file_sector_offset, size_read);
         }
@@ -337,7 +400,11 @@ int	hdl_ioctl2(iomanX_iop_file_t *, int cmd, void *data, unsigned int datalen, v
 
     switch (cmd) {
         case USBMASS_IOCTL_GET_DRIVERNAME:
-            ret = *(int *)"ata";
+            if (bd == NULL) {
+                ret = -ENODEV;
+                break;
+            }
+            ret = *(int *)bd->name;
             break;
         case USBMASS_IOCTL_GET_FRAGLIST:
             ret = get_frag_list(rdata, rdatalen);
@@ -345,12 +412,16 @@ int	hdl_ioctl2(iomanX_iop_file_t *, int cmd, void *data, unsigned int datalen, v
         case USBMASS_IOCTL_GET_DEVICE_NUMBER:
         {
             // Check for a return buffer and copy the device number. If no buffer is provided return an error.
+            if (bd == NULL) {
+                ret = -ENODEV;
+                break;
+            }
             if (rdata == NULL || rdatalen < sizeof(u32))
             {
                 ret = -EINVAL;
                 break;
             }
-            *(u32*)rdata = 0;
+            *(u32*)rdata = bd->devNr;
             ret = 0;
             break;
         }
