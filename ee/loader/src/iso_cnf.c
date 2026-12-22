@@ -93,7 +93,7 @@ static int get_pvd(int fd, uint32_t *lba, int *length)
             // Read root directory entry and get LBA and length
             struct dir_toc_entry *toc_entry_ptr = (struct dir_toc_entry *)&iso_buf[0x9c];
             *lba = toc_entry_ptr->fileLBA;
-            *length = toc_entry_ptr->length;
+            *length = toc_entry_ptr->fileSize;
             return 0;
         } else {
             return -EINVAL;
