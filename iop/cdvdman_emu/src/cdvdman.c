@@ -239,6 +239,25 @@ static unsigned int cb_timer_check(void *args)
     return CB_TIMER_CHECK;
 }
 
+// A game's module can ask for a timer at any time, also while a callback is
+// pending, and not every module copes without one: NU_SOUND of Ace Combat
+// (IOP delay on a 32-bit timer with prescale 256) then waits forever. The
+// thread manager and that request leave no other timer, so a 32-bit timer is
+// not the first choice. Timers 0 and 1 are not either: padman 4.3 programs
+// them without allocating them, so they only look free, and allocating one
+// already clears its mode. That leaves timer 2, the only 16-bit timer with a
+// prescaler, which is how to ask for it; 16 bits are enough here. A game that
+// keeps timer 2 for itself (Shadow Hearts Covenant) leaves a 32-bit one
+static int cb_timer_alloc(void)
+{
+    int timer = AllocHardTimer(TC_SYSCLOCK, 16, 8);
+
+    if (timer < 0)
+        timer = AllocHardTimer(TC_SYSCLOCK, 32, 1);
+
+    return timer;
+}
+
 //--------------------------------------------------------------
 /*
  * The real CDVDMAN calls the callbacks from its CDVD interrupt handler.
@@ -271,7 +290,7 @@ void cdvdman_cb_event(int reason)
     ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_CB_DONE);
 
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_ALARM_CB) == 0)
-        cb_timer = AllocHardTimer(TC_SYSCLOCK, 32, 1);
+        cb_timer = cb_timer_alloc();
     if (cb_timer >= 0) {
         cb_timer_irq = GetHardTimerIntrCode(cb_timer);
         SetTimerMode(cb_timer, 0);
