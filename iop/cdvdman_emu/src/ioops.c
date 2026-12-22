@@ -153,7 +153,7 @@ static int cdvdman_open(iop_file_t *f, const char *filename, int mode)
 //--------------------------------------------------------------
 // SCE does this too, hence assuming that the version suffix will be either totally there or absent. The only version supported is 1.
 // Instead of using strcat like the original, append the version suffix manually for efficiency.
-static int cdrom_purifyPath(char *path)
+static int cdrom_purifyPath(char *path, unsigned int size)
 {
     int len;
 
@@ -169,12 +169,16 @@ static int cdrom_purifyPath(char *path)
 
         // Path is missing only version.
         if (path[len - 1] == ';') {
+            if ((unsigned int)len + 2 > size)
+                return -ENAMETOOLONG;
             path[len] = '1';
             path[len + 1] = '\0';
             return 0;
         }
 
         // Path has no terminator or version at all.
+        if ((unsigned int)len + 3 > size)
+            return -ENAMETOOLONG;
         path[len] = ';';
         path[len + 1] = '1';
         path[len + 2] = '\0';
@@ -223,8 +227,16 @@ static int cdrom_open(iop_file_t *f, const char *filename, int mode)
 
     M_DEBUG("%s %s mode=%d layer %d\n", __FUNCTION__, filename, mode, f->unit);
 
-    strncpy(path_buffer, filename, sizeof(path_buffer));
-    cdrom_purifyPath(path_buffer);
+    if (filename == NULL || strlen(filename) >= sizeof(path_buffer)) {
+        result = -ENAMETOOLONG;
+        SignalSema(cdrom_sema);
+        return result;
+    }
+    strcpy(path_buffer, filename);
+    if ((result = cdrom_purifyPath(path_buffer, sizeof(path_buffer))) < 0) {
+        SignalSema(cdrom_sema);
+        return result;
+    }
 
     if ((result = cdvdman_open(f, path_buffer, mode)) >= 0)
         f->mode = O_RDONLY; // SCE fixes the open flags to O_RDONLY for open().
@@ -359,8 +371,16 @@ static int cdrom_getstat(iop_file_t *f, const char *filename, iox_stat_t *stat)
 
     M_DEBUG("%s %s layer %d\n", __FUNCTION__, filename, f->unit);
 
-    strncpy(path_buffer, filename, sizeof(path_buffer));
-    cdrom_purifyPath(path_buffer); // Unlike the SCE original, purify the path right away.
+    if (filename == NULL || strlen(filename) >= sizeof(path_buffer)) {
+        SignalSema(cdrom_sema);
+        return -ENAMETOOLONG;
+    }
+    strcpy(path_buffer, filename);
+    r = cdrom_purifyPath(path_buffer, sizeof(path_buffer)); // Unlike the SCE original, purify the path right away.
+    if (r < 0) {
+        SignalSema(cdrom_sema);
+        return r;
+    }
 
     sceCdDiskReady(0);
     r = sceCdLayerSearchFile((sceCdlFILE *)&stat->attr, path_buffer, f->unit) - 1;
