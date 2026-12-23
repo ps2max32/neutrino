@@ -98,6 +98,8 @@ FIO_S_IFDIR = 0x1000
 
 # Limits
 MAX_DATA_PAYLOAD = 1408  # Maximum UDPRDMA payload
+MAX_READ_SIZE = 64 * 1024
+MAX_SECTOR_READ = 128
 MAX_HANDLES = 32
 
 # Flow control
@@ -913,6 +915,10 @@ class UdpfsServer:
 
         _, _, _, _, handle, size = struct.unpack('<BBBBiI', payload[:12])
 
+        if size > MAX_READ_SIZE:
+            self._send_read_result(addr, -errno.EINVAL, b'')
+            return
+
         self.stats['read'] += 1
 
         fh = self.handles.get(handle)
@@ -1273,6 +1279,10 @@ class UdpfsServer:
         # msg_type(1) + reserved(1) + sector_count(2) + handle(4) + sector_nr_lo(4) + sector_nr_hi(4)
         _, _, sector_count, handle, sector_nr_lo, sector_nr_hi = \
             struct.unpack('<BBHiII', payload[:16])
+        if sector_count > MAX_SECTOR_READ:
+            self._send_read_result(addr, -errno.EINVAL, b'')
+            return
+
         sector_nr = sector_nr_lo | (sector_nr_hi << 32)
 
         self.stats['bread'] += 1
