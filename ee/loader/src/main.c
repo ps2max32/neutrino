@@ -388,10 +388,12 @@ static uint8_t *build_irx_table(int dvd_active)
     irxtable->count   = 0;
 
     // Patch IOPRP.img with our custom modules (CDVDMAN, CDVDFSV, EESYNC)
-    if (dvd_active)
-        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_img_full.romdir, &drv.mod);
-    else
-        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_img_dvd.romdir, &drv.mod);
+    const struct romdir_entry *ioprp_dir = dvd_active ? ioprp_img_full.romdir : ioprp_img_dvd.romdir;
+    ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_dir, &drv.mod);
+    if (skip_zero_word(irxptr, ioprp_size) != irxptr) {
+        irxptr     = skip_zero_word(irxptr, ioprp_size);
+        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_dir, &drv.mod);
+    }
     irxptr_tab->size = ioprp_size;
     irxptr_tab->ptr  = irxptr;
     irxptr_tab++;
@@ -1347,6 +1349,7 @@ int main(int argc, char *argv[])
 
     // Append cheat data after IRX table and point CheatList to it
     if (sys.cheats != NULL && sys.cheats_count > 0) {
+        irxptr_end = skip_zero_word(irxptr_end, (sys.cheats_count + 2) * sizeof(uint32_t));
         uint32_t *cheatptr = (uint32_t *)irxptr_end;
         memcpy(cheatptr, sys.cheats, sys.cheats_count * sizeof(uint32_t));
         cheatptr[sys.cheats_count]     = 0;
@@ -1354,6 +1357,9 @@ int main(int argc, char *argv[])
         sys.eecore.CheatList = (int *)irxptr_end;
         irxptr_end = (uint8_t *)(cheatptr + sys.cheats_count + 2);
     }
+
+    // The word between the modules that games expect to be 0
+    memset((void *)EEC_ZERO_WORD_2, 0, EEC_ZERO_SIZE);
 
     // Add simple checksum over the module data
     uint32_t *pms = (uint32_t *)irxtable;
