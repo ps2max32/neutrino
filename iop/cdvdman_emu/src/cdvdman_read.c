@@ -497,6 +497,41 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
 }
 
 //--------------------------------------------------------------
+// Higher than the game's threads: some of them wait for a read in a loop
+// without sleeping, and the read would never end
+#define READ_THREAD_PRIORITY 8
+
+// YIELD_CB: at most 1ms of the 36.864MHz system clock
+#define YIELD_MAX 36864
+
+static unsigned int yield_end(void *args)
+{
+    iChangeThreadPriority(cdvdman_ReadingThreadID, READ_THREAD_PRIORITY);
+    return YIELD_MAX; // again, until it is cancelled
+}
+
+// Compatibility flag YIELD_CB, before the callback of a read.
+//
+// The drive reads by DMA, so the game's threads run during a read. Here the
+// read takes the IOP's CPU: they fall behind, and would catch up just when the
+// callback interrupts them. Guitar Hero III's sound module (MSTREAM.IRX)
+// shares the callback with its movie reader and takes it for its own when it
+// comes at the wrong moment; the movie then waits forever.
+//
+// So let the threads that wait for the CPU run first: below them, this thread
+// goes on when they all sleep. The limit is for a thread that does not sleep
+// until its read is done (the same module, for its own reads).
+static void yield_to_game(void)
+{
+    iop_sys_clock_t max = {YIELD_MAX, 0};
+
+    if (SetAlarm(&max, &yield_end, NULL) != 0)
+        return;
+    ChangeThreadPriority(TH_SELF, 125);
+    CancelAlarm(&yield_end, NULL);
+    ChangeThreadPriority(TH_SELF, READ_THREAD_PRIORITY);
+}
+
 static void cdvdman_read_thread(void *args)
 {
     cdvdman_read_t req;
@@ -546,6 +581,9 @@ static void cdvdman_read_thread(void *args)
             stm_fill_done(req.owner, err);
             continue;
         }
+
+        if ((cdvdman_settings.flags & CDVDMAN_COMPAT_YIELD_CB) && req.source == ECS_EXTERNAL && cdvdman_has_callback())
+            yield_to_game();
 
         // A read broken by sceCdBreak (also one that had just ended): its
         // callback says SCECdFuncBreak, in every version (lab/BREAK.md)
@@ -725,7 +763,7 @@ void cdvdman_read_init()
 
     thread_param.thread = &cdvdman_read_thread;
     thread_param.stacksize = 0x1000;
-    thread_param.priority = 8;
+    thread_param.priority = READ_THREAD_PRIORITY;
     thread_param.attr = TH_C;
     thread_param.option = 0xABCD0000;
     cdvdman_ReadingThreadID = CreateThread(&thread_param);
