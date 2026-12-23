@@ -48,12 +48,9 @@ typedef struct
 #define PATCH_DOT_HACK           0x0D074A37
 #define PATCH_SOS                0x30303030
 #define PATCH_ULT_PRO_PINBALL    0xBA11BA11
-#define PATCH_EUTECHNYX_WU_TID   0x0012FCC8
 #define PATCH_PRO_SNOWBOARDER    0x01020199
 #define PATCH_SHADOW_MAN_2       0x01020413
 #define PATCH_HARVEST_MOON_AWL   0xFF025421
-#define PATCH_MTV_PMR_V200_ADDR  0x001F3AB8 // MTV Pimp My Ride v2.00 patch address
-#define PATCH_SRS_V200_ADDR      0x0033B744 // SRS Stree Racing Syndicate v2.00 patch address
 
 static const patchlist_t patch_list[] = {
     {"SLUS_213.17", {PATCH_GENERIC_CAPCOM,   0x00149210, 0x00000000}}, // SFA anthology US
@@ -87,27 +84,6 @@ static const patchlist_t patch_list[] = {
 #ifdef APEMOD_PATCH
     {"SLES_535.08", {PATCH_ULT_PRO_PINBALL,  0x00000000, 0x00000000}}, // Ultimate Pro Pinball
 #endif
-    {"SLES_552.94", {PATCH_EUTECHNYX_WU_TID, 0x0012fcc8, 0x00000000}}, // Ferrari Challenge: Trofeo Pirelli (PAL)
-    {"SLUS_217.80", {PATCH_EUTECHNYX_WU_TID, 0x0012fcb0, 0x00000000}}, // Ferrari Challenge: Trofeo Pirelli (NTSC-U/C)
-    {"SLUS_205.82", {PATCH_EUTECHNYX_WU_TID, 0x0033b534, 0x00000000}}, // SRS: Street Racing Syndicate (NTSC-U/C)
-    {"SLES_530.45", {PATCH_EUTECHNYX_WU_TID, 0x0033fbfc, 0x00000000}}, // SRS: Street Racing Syndicate (PAL)
-    {"SLUS_214.49", {PATCH_EUTECHNYX_WU_TID, 0x00361dfc, 0x00000000}}, // The Fast and the Furious (NTSC-U/C)
-    {"SLES_544.83", {PATCH_EUTECHNYX_WU_TID, 0x00363c4c, 0x00000000}}, // The Fast and the Furious (PAL)
-    {"SLUS_214.38", {PATCH_EUTECHNYX_WU_TID, 0x0034c944, 0x00000000}}, // Cartoon Network Racing (NTSC-U/C)
-    {"SLES_543.06", {PATCH_EUTECHNYX_WU_TID, 0x0034c8A4, 0x00000000}}, // Cartoon Network Racing (PAL)
-    {"SLUS_216.28", {PATCH_EUTECHNYX_WU_TID, 0x0023cbc8, 0x00000000}}, // Hot Wheels - Beat That! (NTSC-U/C)
-    {"SLES_549.71", {PATCH_EUTECHNYX_WU_TID, 0x0023d7b8, 0x00000000}}, // Hot Wheels - Beat That! (PAL)
-    {"SLUS_213.57", {PATCH_EUTECHNYX_WU_TID, 0x00386b14, 0x00000000}}, // Hummer Badlands (NTSC-U/C)
-    {"SLES_541.58", {PATCH_EUTECHNYX_WU_TID, 0x00388a84, 0x00000000}}, // Hummer Badlands (PAL)
-    {"SLUS_211.62", {PATCH_EUTECHNYX_WU_TID, 0x00144bcc, 0x00000000}}, // Ford Mustang - The Legend Lives (NTSC-U/C)
-    {"SLES_532.96", {PATCH_EUTECHNYX_WU_TID, 0x00144cc4, 0x00000000}}, // Ford Mustang - The Legend Lives (PAL)
-    {"SLUS_212.76", {PATCH_EUTECHNYX_WU_TID, 0x00332814, 0x00000000}}, // Ford vs. Chevy (NTSC-U/C)
-    {"SLES_536.98", {PATCH_EUTECHNYX_WU_TID, 0x00335674, 0x00000000}}, // Ford vs. Chevy  (PAL)
-    {"SLUS_210.86", {PATCH_EUTECHNYX_WU_TID, 0x001462fc, 0x00000000}}, // Big Mutha Truckers 2 (NTSC-U/C)
-    {"SLES_529.80", {PATCH_EUTECHNYX_WU_TID, 0x00146124, 0x00000000}}, // Big Mutha Truckers 2 - Truck Me Harder (PAL)
-    {"SLES_546.32", {PATCH_EUTECHNYX_WU_TID, 0x001f60f8, 0x00000000}}, // MTV Pimp My Ride (PAL)
-    {"SLES_546.07", {PATCH_EUTECHNYX_WU_TID, 0x001f37d0, 0x00000000}}, // MTV Pimp My Ride (PAL-Australia)
-    {"SLUS_215.80", {PATCH_EUTECHNYX_WU_TID, 0x001f52d8, 0x00000000}}, // MTV Pimp My Ride (v1.00/default) (NTSC-U/C)
     {"SLUS_201.99", {PATCH_PRO_SNOWBOARDER,  0x00000000, 0x00000000}}, // Shaun Palmer's Pro Snowboarder (NTSC-U/C)
     {"SLES_504.00", {PATCH_PRO_SNOWBOARDER,  0x00000000, 0x00000000}}, // Shaun Palmer's Pro Snowboarder (PAL)
     {"SLES_504.01", {PATCH_PRO_SNOWBOARDER,  0x00000000, 0x00000000}}, // Shaun Palmer's Pro Snowboarder (PAL French)
@@ -463,50 +439,6 @@ static void UltProPinballPatch(const char *path)
 }
 #endif
 
-static void EutechnyxWakeupTIDPatch(u32 addr)
-{ // Eutechnyx games have the main thread ID hardcoded for a call to WakeupThread().
-    // addiu $a0, $zero, 1
-    // This breaks when the thread IDs change after IGR is used.
-
-    /*
-    MTV Pimp My Ride uses same serial for v1.00 and v2.00 of USA release.
-    We need to tell which offsets to use.
-    */
-    if (_strcmp(eec.GameID, "SLUS_215.80") == 0) {
-        // Check version v1.00 by default.
-        if (*(vu16 *)addr == 1) {
-            *(vu16 *)addr = (u16)GetThreadId();
-            return;
-        }
-
-        // Now check if v2.00.
-        if (*(vu16 *)(PATCH_MTV_PMR_V200_ADDR) == 1) {
-            *(vu16 *)(PATCH_MTV_PMR_V200_ADDR) = (u16)GetThreadId();
-        }
-        return;
-    }
-
-    /*
-    Same problem with SRS: Street Racing Syndicate
-    The patch already exists but it was for v1.03 of the game so if it was trying to boot v2.00 then it would be wrong patched. This handles both cases correctly.
-    */
-    if (_strcmp(eec.GameID, "SLUS_205.82") == 0) {
-        // Check version v1.03 by default.
-        if (*(vu16 *)addr == 1) {
-            *(vu16 *)addr = (u16)GetThreadId();
-            return;
-        }
-
-        // Now check if v2.00.
-        if (*(vu16 *)(PATCH_SRS_V200_ADDR) == 1) {
-            *(vu16 *)(PATCH_SRS_V200_ADDR) = (u16)GetThreadId();
-        }
-        return;
-    }
-
-    *(vu16 *)addr = (u16)GetThreadId();
-}
-
 static void ProSnowboarderPatch(void)
 { // Shaun Palmer's Pro Snowboarder incorrectly uses the main thread ID as the priority, causing a deadlock when the main thread ID changes (ID != priority)
     // Replace all jal GetThreadId() with a li $v0, 1, whereby 1 is the main thread's priority (never changed by game).
@@ -613,10 +545,6 @@ void apply_patches(const char *path)
                     UltProPinballPatch(path);
                     break;
 #endif
-                case PATCH_EUTECHNYX_WU_TID:
-                    if (file_eq_gameid)
-                        EutechnyxWakeupTIDPatch(p->patch.val);
-                    break;
                 case PATCH_PRO_SNOWBOARDER:
                     ProSnowboarderPatch();
                     break;
