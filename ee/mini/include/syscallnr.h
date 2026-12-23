@@ -10,6 +10,8 @@
 #define __NR_RemoveDmacHandler 0x13
 #define __NR__EnableDmac      0x16
 #define __NR__DisableDmac     0x17
+#define __NR_CreateThread     0x20
+#define __NR_StartThread      0x22
 #define __NR_GetThreadId      0x2f
 #define __NR_SleepThread      0x32
 #define __NR_SetupThread      0x3c

@@ -22,6 +22,19 @@ typedef struct
     u32 option;
 } ee_sema_t;
 
+typedef struct
+{
+    int status;
+    void *func;
+    void *stack;
+    int stack_size;
+    void *gp_reg;
+    int initial_priority;
+    int current_priority;
+    u32 attr;
+    u32 option;
+} ee_thread_t;
+
 // The BIOS's system calls
 void LoadExecPS2(const char *filename, int argc, char **argv) __attribute__((noreturn));
 int ExecPS2(void *entry, void *gp, int argc, char **argv);
@@ -29,6 +42,8 @@ int AddDmacHandler(int channel, int (*handler)(int channel), int next);
 int RemoveDmacHandler(int channel, int id);
 int _EnableDmac(int channel);
 int _DisableDmac(int channel);
+int CreateThread(ee_thread_t *thread);
+int StartThread(int id, void *arg);
 int GetThreadId(void);
 int SleepThread(void);
 int CreateSema(ee_sema_t *sema);

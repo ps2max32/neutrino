@@ -543,6 +543,54 @@ static int modules_late_ready(void)
 /*
  * Main neutrino loader function
  */
+/*
+ * ExecPS2 from thread 1. The program keeps the number of the thread that calls
+ * ExecPS2, and a launcher can have started neutrino in another one. After a
+ * boot from disc a game's main thread is thread 1, and some games rely on it:
+ * they wake their main thread by that number (Vampire: Darkstalkers Collection).
+ */
+static struct {
+    void *entry;
+    int argc;
+    char **argv;
+} exec_args;
+
+static void exec_thread(void *arg)
+{
+    (void)arg;
+    ExecPS2(exec_args.entry, NULL, exec_args.argc, exec_args.argv);
+}
+
+static void exec_as_thread_1(void *entry, int argc, char **argv)
+{
+    static uint8_t stack[2048] __attribute__((aligned(16)));
+    extern uint8_t _gp[];
+    ee_thread_t thread = {0};
+    int id;
+
+    exec_args.entry = entry;
+    exec_args.argc  = argc;
+    exec_args.argv  = argv;
+
+    if (GetThreadId() != 1) {
+        thread.func             = &exec_thread;
+        thread.stack            = stack;
+        thread.stack_size       = sizeof(stack);
+        thread.gp_reg           = _gp;
+        thread.initial_priority = 1;
+        // The kernel chooses the number: create threads until it is 1. Only
+        // that one starts, and ExecPS2 deletes the others.
+        do {
+            id = CreateThread(&thread);
+        } while (id > 1);
+        if (id == 1 && StartThread(id, NULL) == id)
+            SleepThread();
+        printf("WARNING: thread 1 is not available, the game runs in thread %d\n", GetThreadId());
+    }
+
+    exec_thread(NULL);
+}
+
 int main(int argc, char *argv[])
 {
     int i, j;
@@ -1494,7 +1542,7 @@ int main(int argc, char *argv[])
      * **********************************************************************
      */
 
-    ExecPS2((void *)eh->entry, NULL, ee_core_argc, ee_core_argv);
+    exec_as_thread_1((void *)eh->entry, ee_core_argc, ee_core_argv);
 
     return 0;
 }
