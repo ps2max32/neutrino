@@ -497,6 +497,41 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
 }
 
 //--------------------------------------------------------------
+// Higher than the game's threads: some of them wait for a read in a loop
+// without sleeping, and the read would never end
+#define READ_THREAD_PRIORITY 8
+
+// YIELD_CB: at most 1ms of the 36.864MHz system clock
+#define YIELD_MAX 36864
+
+static unsigned int yield_end(void *args)
+{
+    iChangeThreadPriority(cdvdman_ReadingThreadID, READ_THREAD_PRIORITY);
+    return YIELD_MAX; // again, until it is cancelled
+}
+
+// Compatibility flag YIELD_CB, before the callback of a read.
+//
+// The drive reads by DMA, so the game's threads run during a read. Here the
+// read takes the IOP's CPU: they fall behind, and would catch up just when the
+// callback interrupts them. Guitar Hero III's sound module (MSTREAM.IRX)
+// shares the callback with its movie reader and takes it for its own when it
+// comes at the wrong moment; the movie then waits forever.
+//
+// So let the threads that wait for the CPU run first: below them, this thread
+// goes on when they all sleep. The limit is for a thread that does not sleep
+// until its read is done (the same module, for its own reads).
+static void yield_to_game(void)
+{
+    iop_sys_clock_t max = {YIELD_MAX, 0};
+
+    if (SetAlarm(&max, &yield_end, NULL) != 0)
+        return;
+    ChangeThreadPriority(TH_SELF, 125);
+    CancelAlarm(&yield_end, NULL);
+    ChangeThreadPriority(TH_SELF, READ_THREAD_PRIORITY);
+}
+
 static void cdvdman_read_thread(void *args)
 {
     cdvdman_read_t req;
@@ -547,6 +582,9 @@ static void cdvdman_read_thread(void *args)
             continue;
         }
 
+        if ((cdvdman_settings.flags & CDVDMAN_COMPAT_YIELD_CB) && req.source == ECS_EXTERNAL && cdvdman_has_callback())
+            yield_to_game();
+
         // A read broken by sceCdBreak (also one that had just ended): its
         // callback says SCECdFuncBreak, in every version (lab/BREAK.md)
         if (break_req) {
@@ -583,6 +621,36 @@ void cdvdman_read_unlock(void)
 {
     sync_flag_locked = 0;
     SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED);
+}
+
+// 100us of the 36.864MHz system clock
+#define CMD_START_DELAY 3687
+
+static unsigned int cdvdman_start_alarm(void *args)
+{
+    iSignalSema(cdrom_rthread_sema);
+    return 0;
+}
+
+// Let the read thread execute the command in cdvdman_stat.req.
+//
+// The real CDVDMAN writes the command to the drive and returns: the caller
+// keeps the CPU, and the drive is done long after that. The read thread has a
+// high priority: woken here it would take the CPU from the caller inside its
+// call, and the caller may not get it back before the command is done, when
+// other threads are busy. Its callback then comes before the call returned,
+// which some games cannot handle (Neversoft's FILEIO.IRX of Guitar Hero III
+// marks itself busy during sceCdRead, a callback at that time reads no
+// further: loading never ends). So with a callback, and called from a thread,
+// the command starts a little later
+static void cdvdman_start_command(int intct, enum ECallSource source)
+{
+    iop_sys_clock_t delay = {CMD_START_DELAY, 0};
+
+    if (intct)
+        iSignalSema(cdrom_rthread_sema);
+    else if (source != ECS_EXTERNAL || !cdvdman_has_callback() || SetAlarm(&delay, &cdvdman_start_alarm, NULL) != 0)
+        SignalSema(cdrom_rthread_sema);
 }
 
 static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mode, enum ECallSource source, void *owner)
@@ -641,10 +709,7 @@ static int cdvdman_read_request(u32 lsn, u32 sectors, void *buf, sceCdRMode *mod
     // Wake up read thread for processing the read request
     //
     //M_DEBUG("%s: waking up thread...\n", __FUNCTION__);
-    if (intct)
-        iSignalSema(cdrom_rthread_sema);
-    else
-        SignalSema(cdrom_rthread_sema);
+    cdvdman_start_command(intct, source);
     //M_DEBUG("%s: waking up thread...done\n", __FUNCTION__);
 
     return 1;
@@ -677,10 +742,7 @@ int cdvdman_ncmd(int func, u32 lsn)
     cdvdman_stat.req.owner = NULL;
     CpuResumeIntr(OldState);
 
-    if (intct)
-        iSignalSema(cdrom_rthread_sema);
-    else
-        SignalSema(cdrom_rthread_sema);
+    cdvdman_start_command(intct, ECS_EXTERNAL);
     return 1;
 }
 
@@ -701,7 +763,7 @@ void cdvdman_read_init()
 
     thread_param.thread = &cdvdman_read_thread;
     thread_param.stacksize = 0x1000;
-    thread_param.priority = 8;
+    thread_param.priority = READ_THREAD_PRIORITY;
     thread_param.attr = TH_C;
     thread_param.option = 0xABCD0000;
     cdvdman_ReadingThreadID = CreateThread(&thread_param);

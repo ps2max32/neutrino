@@ -13,6 +13,8 @@
 # CDVDMAN: compatibility flags
 # - FAST_READ = MODE0: Fast reads (sceCdRead)
 # - ALARM_CB  = Callbacks from an alarm, not from a hardware timer
+# - YIELD_CB  = Before a read's callback, let the game's threads run that wait
+#               for the CPU (at most 1 ms)
 #cdvdman.flags = ["FAST_READ"]
 
 # CDVDMAN: select the number of sectors for the FS buffer
@@ -164,6 +166,9 @@ MODE9 = {name = "Compat MODE9: NOP"}
 "SLUS_202.50" = {name = "Stuntman",                              eecore.flags = ["UNHOOK"]} # added by 1052
 "SLES_502.88" = {name = "Stuntman",                              eecore.flags = ["UNHOOK"]} # added by 1052
 "SLPM_660.19" = {name = "Stuntman",                              eecore.flags = ["UNHOOK"]} # added by 1052
+"SLUS_216.72" = {name = "Guitar Hero III - Legends of Rock",     cdvdman.flags = ["YIELD_CB"]}
+"SLES_549.62" = {name = "Guitar Hero III - Legends of Rock",     cdvdman.flags = ["YIELD_CB"]}
+"SLES_549.74" = {name = "Guitar Hero III - Legends of Rock",     cdvdman.flags = ["YIELD_CB"]}
 "SLUS_209.77" = {name = "Virtua Quest",                          eecore.mod_base = 0x01fc7000}
 "SLPM_656.32" = {name = "Virtua Fighter Cyber Generation: JSNY", eecore.mod_base = 0x01fc7000}
 "SCES_503.60" = {name = "Twisted Metal Black Online", 			 eecore.mod_base = 0xA7000}

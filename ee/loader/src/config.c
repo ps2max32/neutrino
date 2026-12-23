@@ -311,6 +311,7 @@ int load_config_cdvdman(toml_datum_t t)
             if (v.type == TOML_STRING) {
                 if (!strcmp(v.u.s, "FAST_READ")) sys.cdvdman.flags |= CDVDMAN_COMPAT_FAST_READ;
                 if (!strcmp(v.u.s, "ALARM_CB"))  sys.cdvdman.flags |= CDVDMAN_COMPAT_ALARM_CB;
+                if (!strcmp(v.u.s, "YIELD_CB"))  sys.cdvdman.flags |= CDVDMAN_COMPAT_YIELD_CB;
             }
         }
     }

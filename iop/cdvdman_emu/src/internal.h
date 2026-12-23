@@ -80,6 +80,7 @@ extern int sceCdBreak_internal(enum ECallSource source);
 
 extern int cdvdman_sendSCmd(u8 cmd, const void *in, u16 in_size, void *out, u16 out_size);
 extern void cdvdman_cb_event(int reason);
+extern int cdvdman_has_callback(void);
 
 extern void cdvdman_init(void);
 extern void cdvdman_initdev(void);
