@@ -388,10 +388,12 @@ static uint8_t *build_irx_table(int dvd_active)
     irxtable->count   = 0;
 
     // Patch IOPRP.img with our custom modules (CDVDMAN, CDVDFSV, EESYNC)
-    if (dvd_active)
-        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_img_full.romdir, &drv.mod);
-    else
-        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_img_dvd.romdir, &drv.mod);
+    const struct romdir_entry *ioprp_dir = dvd_active ? ioprp_img_full.romdir : ioprp_img_dvd.romdir;
+    ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_dir, &drv.mod);
+    if (skip_zero_word(irxptr, ioprp_size) != irxptr) {
+        irxptr     = skip_zero_word(irxptr, ioprp_size);
+        ioprp_size = patch_IOPRP_image((struct romdir_entry *)irxptr, ioprp_dir, &drv.mod);
+    }
     irxptr_tab->size = ioprp_size;
     irxptr_tab->ptr  = irxptr;
     irxptr_tab++;
@@ -541,6 +543,54 @@ static int modules_late_ready(void)
 /*
  * Main neutrino loader function
  */
+/*
+ * ExecPS2 from thread 1. The program keeps the number of the thread that calls
+ * ExecPS2, and a launcher can have started neutrino in another one. After a
+ * boot from disc a game's main thread is thread 1, and some games rely on it:
+ * they wake their main thread by that number (Vampire: Darkstalkers Collection).
+ */
+static struct {
+    void *entry;
+    int argc;
+    char **argv;
+} exec_args;
+
+static void exec_thread(void *arg)
+{
+    (void)arg;
+    ExecPS2(exec_args.entry, NULL, exec_args.argc, exec_args.argv);
+}
+
+static void exec_as_thread_1(void *entry, int argc, char **argv)
+{
+    static uint8_t stack[2048] __attribute__((aligned(16)));
+    extern uint8_t _gp[];
+    ee_thread_t thread = {0};
+    int id;
+
+    exec_args.entry = entry;
+    exec_args.argc  = argc;
+    exec_args.argv  = argv;
+
+    if (GetThreadId() != 1) {
+        thread.func             = &exec_thread;
+        thread.stack            = stack;
+        thread.stack_size       = sizeof(stack);
+        thread.gp_reg           = _gp;
+        thread.initial_priority = 1;
+        // The kernel chooses the number: create threads until it is 1. Only
+        // that one starts, and ExecPS2 deletes the others.
+        do {
+            id = CreateThread(&thread);
+        } while (id > 1);
+        if (id == 1 && StartThread(id, NULL) == id)
+            SleepThread();
+        printf("WARNING: thread 1 is not available, the game runs in thread %d\n", GetThreadId());
+    }
+
+    exec_thread(NULL);
+}
+
 int main(int argc, char *argv[])
 {
     int i, j;
@@ -1347,6 +1397,7 @@ int main(int argc, char *argv[])
 
     // Append cheat data after IRX table and point CheatList to it
     if (sys.cheats != NULL && sys.cheats_count > 0) {
+        irxptr_end = skip_zero_word(irxptr_end, (sys.cheats_count + 2) * sizeof(uint32_t));
         uint32_t *cheatptr = (uint32_t *)irxptr_end;
         memcpy(cheatptr, sys.cheats, sys.cheats_count * sizeof(uint32_t));
         cheatptr[sys.cheats_count]     = 0;
@@ -1354,6 +1405,9 @@ int main(int argc, char *argv[])
         sys.eecore.CheatList = (int *)irxptr_end;
         irxptr_end = (uint8_t *)(cheatptr + sys.cheats_count + 2);
     }
+
+    // The word between the modules that games expect to be 0
+    memset((void *)EEC_ZERO_WORD_2, 0, EEC_ZERO_SIZE);
 
     // Add simple checksum over the module data
     uint32_t *pms = (uint32_t *)irxtable;
@@ -1488,7 +1542,7 @@ int main(int argc, char *argv[])
      * **********************************************************************
      */
 
-    ExecPS2((void *)eh->entry, NULL, ee_core_argc, ee_core_argv);
+    exec_as_thread_1((void *)eh->entry, ee_core_argc, ee_core_argv);
 
     return 0;
 }

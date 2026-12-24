@@ -85,6 +85,14 @@ static inline uint32_t eec_path_hash(const char *p, int len)
     }
     return h;
 }
+// Some games read these words without setting them, and need the 0 that is there
+// after a cold boot (Capcom's collections: they add them to pointers in their own
+// data). A launcher can leave something there. 0x80000 is cleared by ee_core;
+// the loader keeps the module storage and the cheats away from 0xC0000.
+#define EEC_ZERO_WORD_1  0x80000
+#define EEC_ZERO_WORD_2  0xC0000
+#define EEC_ZERO_SIZE    16
+
 struct ee_core_data
 {
     // Magic number to find

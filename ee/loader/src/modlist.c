@@ -167,6 +167,16 @@ static void print_iop_args(int arg_len, const char *args)
     }
 }
 
+// Where size bytes can go, from addr on, without covering EEC_ZERO_WORD_2
+uint8_t *skip_zero_word(uint8_t *addr, size_t size)
+{
+    uint8_t *zero = (uint8_t *)EEC_ZERO_WORD_2;
+
+    if (addr < zero + EEC_ZERO_SIZE && addr + size > zero)
+        return zero + EEC_ZERO_SIZE;
+    return addr;
+}
+
 uint8_t *module_install(struct SModule *mod, uint8_t *addr, irxptr_t *irx)
 {
     if (mod == NULL) {
@@ -175,6 +185,7 @@ uint8_t *module_install(struct SModule *mod, uint8_t *addr, irxptr_t *irx)
     }
 
     // Install module data
+    addr = skip_zero_word(addr, mod->iSize + mod->arg_len);
     memcpy(addr, mod->pData, mod->iSize);
     irx->size = mod->iSize;
     irx->ptr  = addr;

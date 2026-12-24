@@ -101,6 +101,9 @@ int main(int argc, char **argv)
         WipeUserMemory((void *)&_stack_end, (void *)eec.ModStorageStart);
         // The upper half (from ModStorageEnd to GetMemorySize()) is taken care of by LoadExecPS2().
         // WipeUserMemory((void *)ModStorageEnd, (void *)GetMemorySize());
+        // The word below this ee_core that games expect to be 0: once, as after a boot
+        if (callcount == 2)
+            *(vu32 *)EEC_ZERO_WORD_1 = 0;
 
         // Reboot the IOP into a clean Emulation Environment
         New_Reset_Iop2(NULL, 0, 1);
