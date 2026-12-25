@@ -29,7 +29,7 @@ DVR PFS            | PSX DESR   |![x](https://progress-bar.xyz/3?scale=2&suffix=
 iLink / IEEE1394   | FAT        |![x](https://progress-bar.xyz/6?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/10)  | Block Device | `ilink`
 UDPBD              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `udpbd`
 UDPFS              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | File System  | `udpfs`
-SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
+SMB        | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
 NFS (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
 ATA (internal HDD) | FAT        |![x](https://progress-bar.xyz/30?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `ata`
 

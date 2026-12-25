@@ -6,6 +6,7 @@
  *
  * Arguments: ip= mask= gw= srv= user= pass= share=
  */
+#include <fcntl.h>
 #include <irx.h>
 #include <loadcore.h>
 #include <stdio.h>
@@ -132,7 +133,21 @@ int fhi_read(int file_handle, void *buffer, unsigned int sector_start, unsigned 
 
 int fhi_write(int file_handle, const void *buffer, unsigned int sector_start, unsigned int sector_count)
 {
-        return 0;
+        int rc;
+
+        if (file_handle < 0 || file_handle >= FHI_MAX_FILES ||
+            fids[file_handle] == NULL || sector_count == 0) {
+                return 0;
+        }
+        WaitSema(sema);
+        rc = smb_pwrite(fids[file_handle], buffer, sector_count * 512,
+                        (uint64_t)sector_start * 512);
+        SignalSema(sema);
+        if (rc != sector_count * 512) {
+                printf("smb_fhi: write of %u sectors at %u failed\n", sector_count, sector_start);
+                return 0;
+        }
+        return sector_count;
 }
 
 /* Opens every configured file. 0 if all of them opened */
@@ -144,7 +159,8 @@ static int open_files(void)
                 if (fhi.file[i].path[0] == 0) {
                         continue;
                 }
-                fids[i] = smb_open(fhi.file[i].path);
+                fids[i] = smb_open(fhi.file[i].path,
+                           i == FHI_FID_CDVD ? O_RDONLY : O_RDWR);
                 if (fids[i] == NULL) {
                         printf("smb_fhi: open %s failed\n", fhi.file[i].path);
                         return -1;

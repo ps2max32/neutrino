@@ -16,10 +16,15 @@ int smb_connect(void);
  */
 #define SMB_NAME_MAX 127
 
-/* Opens a file read-only, with the path in either '/' or '\' form.
+/* Opens a file read-only or read/write, with the path in either '/' or '\' form.
  * NULL if it fails or the path is longer than SMB_NAME_MAX */
-uint8_t *smb_open(const char *path);
+uint8_t *smb_open(const char *path, int mode);
 /* Reads in pieces that fit the reassembly buffer. Bytes read, or -1 */
 int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset);
+/* Writes in pieces that fit the IOP send buffer. Bytes written, or -1 */
+int smb_pwrite(uint8_t *fid, const void *buf, int count, uint64_t offset);
+/* Stat and unlink helpers for ioman paths in '/' or '\' form. */
+int smb_stat(const char *path, uint8_t *st);
+int smb_unlink(const char *path);
 
 #endif
