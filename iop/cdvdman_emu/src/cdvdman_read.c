@@ -53,6 +53,8 @@ static unsigned int cdvdman_read_sectors_end_cb(void *arg)
 // - Read-ahead: after a read the drive goes on reading, until 32 sectors are
 //   buffered; then it pauses until they are read, and going on costs a short
 //   seek (CD ~11 ms, DVD ~30 ms).
+// - Sectors read ahead are not free: a read of them takes 1.2 ms for 1 to 4
+//   sectors and 1.86 ms for 16, on a CD and a DVD.
 // - A read less than 32 sectors past the end of the previous one is read
 //   through; any other read seeks: a + b * cbrt(distance in sectors) on
 //   average, including the rotational latency. CD: 14.9 ms + 4.41 ms * cbrt,
@@ -64,6 +66,10 @@ static unsigned int cdvdman_read_sectors_end_cb(void *arg)
 // All in IOP clocks (36.864 MHz); integer only, once per read.
 
 #define READ_AHEAD_SECTORS 32
+
+// The shortest read, all of it read ahead: until its first sector, and for each
+#define BUFFER_USEC        1160
+#define BUFFER_SECTOR_USEC 44
 
 // microseconds to clocks, without overflow up to ~930 s
 static u32 usec_to_clocks(u32 usec)
@@ -152,8 +158,9 @@ static u32 last_sectors;   // sectors of the previous read
 
 // The time this read takes on the drive, in clocks, and the time per sector
 // at its place: what is more than the sectors' read time (a seek) comes
-// before the first sector, what is less (read ahead) makes the first ones free.
-static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_sector)
+// before the first sector, what is less (read ahead) makes the first ones fast.
+// first_usec: the least time until the first sector.
+static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 first_usec, u32 *clocks_per_sector)
 {
     iop_sys_clock_t sysclock;
     u64 clock_now;
@@ -208,6 +215,13 @@ static u32 accurate_read_clocks(u32 lsn, unsigned int sectors, u32 *clocks_per_s
         clock_fill_start = clock_now + total;
     }
 
+    // At least the time to get them from the drive's buffer
+    u32 least = usec_to_clocks(first_usec + BUFFER_SECTOR_USEC * sectors);
+    if (total < least) {
+        total = least;
+        cps = usec_to_clocks(BUFFER_SECTOR_USEC);
+    }
+
     *clocks_per_sector = cps;
 
     drive_started = 1;
@@ -235,15 +249,9 @@ static void drive_broken_at(u32 lsn)
 // would have: the drive did not read ahead in that time. Counted as read-ahead,
 // its buffer would seem full, and the next read would pay for a pause that the
 // drive never makes, on top of the slow device.
-static void drive_read_ended(void)
+static void drive_read_ended(u32 clocks_late)
 {
-    iop_sys_clock_t sysclock;
-    u64 clock_now;
-
-    GetSystemTime(&sysclock);
-    clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
-    if (clock_now > clock_fill_start)
-        clock_fill_start = clock_now;
+    clock_fill_start += clocks_late;
 }
 
 // After a read the drive goes on until its buffer is full, then it pauses
@@ -327,7 +335,64 @@ static void cdvdman_ncmd_exec(const cdvdman_read_t *req)
 }
 
 //-------------------------------------------------------------------------
-static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
+static u32 clocks_since(const iop_sys_clock_t *start)
+{
+    iop_sys_clock_t now;
+
+    GetSystemTime(&now);
+    return now.lo - start->lo;
+}
+
+// Sleep until this many clocks after the start, or a break
+static void sleep_until(const iop_sys_clock_t *start, u32 clocks_end)
+{
+    iop_sys_clock_t delay;
+    u32 clocks = clocks_since(start);
+
+    if (clocks + 1000 >= clocks_end) // ~27 us: not worth an alarm
+        return;
+
+    delay.hi = 0;
+    delay.lo = clocks_end - clocks;
+    // Cleared before break_req is looked at: a break after it wakes the wait
+    ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
+    if (break_req)
+        return;
+    SetAlarm(&delay, &cdvdman_read_sectors_end_cb, NULL);
+    WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+    if (break_req)
+        CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
+}
+
+// Sectors per part of a read at the drive's speed
+#define PART_SECTORS 8
+
+// The time the device takes for a part of this many sectors, in clocks: an average
+static u32 device_clocks[PART_SECTORS + 1];
+
+static u32 device_need(unsigned int sectors)
+{
+    if (sectors <= PART_SECTORS)
+        return device_clocks[sectors];
+    return sectors * (device_clocks[PART_SECTORS] / PART_SECTORS);
+}
+
+static void device_took(unsigned int sectors, u32 clocks)
+{
+    u32 average;
+
+    if (sectors > PART_SECTORS)
+        return;
+    average = device_clocks[sectors];
+    if (average == 0)
+        average = clocks;
+    else if (clocks > average + average / 4)
+        clocks = average + average / 4; // a delay now and then counts little
+    device_clocks[sectors] = average - average / 4 + clocks / 4;
+}
+
+// first_usec: BUFFER_USEC, or 0 when it goes on with the same command
+static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf, u32 first_usec)
 {
     unsigned int remaining;
     void *ptr;
@@ -336,7 +401,7 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
     u32 clocks_total = 0;  // the drive's time for all of it
     u32 clocks_sector = 0; // its time per sector
     u32 clocks_late = 0;   // how far the device is behind the drive
-    iop_sys_clock_t start, now;
+    iop_sys_clock_t start;
     u32 mediaLsnCount = fhi_get_lsn();
 
     M_DEBUG("    %s lsn=%lu sectors=%u buf=%p\n", __FUNCTION__, lsn, sectors, buf);
@@ -362,30 +427,21 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_FAST_READ) == 0) {
         timed = 1;
         GetSystemTime(&start);
-        clocks_total = accurate_read_clocks(lsn, sectors, &clocks_sector);
+        clocks_total = accurate_read_clocks(lsn, sectors, first_usec, &clocks_sector);
     }
 
     cdvdman_stat.err = SCECdErNO;
     for (ptr = buf, remaining = sectors; remaining > 0;) {
         unsigned int SectorsToRead = remaining;
+        u32 clocks_begin = 0;
         u32 clocks_end = 0; // when the drive has this part, after the start
-
-        // Cleared before break_req is looked at: a break after it wakes the wait
-        ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
-        if (break_req) {
-            // sceCdBreak: the drive stops here, the sectors read stay
-            drive_broken_at(lsn);
-            cdvdman_stat.err = SCECdErABRT;
-            return;
-        }
 
         if (timed) {
             // Parts of 8 sectors, at the drive's speed: a part ends when the
-            // drive would have the rest still to read (a seek comes before the
-            // first sectors, read-ahead makes them free). When the device is
+            // drive would have the rest still to read. When the device is
             // behind, also what the drive has read since: larger parts are
             // faster on most devices
-            u32 clocks_rest, most = 8 + clocks_late / clocks_sector;
+            u32 clocks_rest, most = PART_SECTORS + clocks_late / clocks_sector;
 
             if (SectorsToRead > most)
                 SectorsToRead = most;
@@ -393,8 +449,29 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
             clocks_rest = (remaining - SectorsToRead) * clocks_sector;
             if (clocks_rest < clocks_total)
                 clocks_end = clocks_total - clocks_rest;
+
+            // Start as late as the device allows, so that no sector is there
+            // before the drive has it: some games still use the buffer until
+            // then (LEGO Racers 2 sends a sound from it to the SPU2, and reads
+            // the next one into it without waiting for the DMA). A device slower
+            // than the drive starts earlier, to have all of the read in time
+            u32 ahead = device_need(SectorsToRead);
+            u32 need = device_need(remaining);
+            if (need > clocks_rest + ahead)
+                ahead = need - clocks_rest;
+            if (ahead < clocks_end)
+                sleep_until(&start, clocks_end - ahead);
+            clocks_begin = clocks_since(&start);
         }
 
+        if (break_req) {
+            // sceCdBreak: the drive stops here, the sectors read stay
+            drive_broken_at(lsn);
+            cdvdman_stat.err = SCECdErABRT;
+            return;
+        }
+
+        cdvdman_stat.status = SCECdStatRead; // a seek ends before the first sector
         cdvdman_stat.err = fhi_read_sectors(lsn, ptr, SectorsToRead);
         if (cdvdman_stat.err != SCECdErNO)
             break;
@@ -426,26 +503,17 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
         if (timed) {
             // Counted from the start of the read: a slow part is made up for
             // by the next ones
-            u32 clocks;
+            u32 clocks = clocks_since(&start);
 
-            GetSystemTime(&now);
-            clocks = now.lo - start.lo;
+            device_took(SectorsToRead, clocks - clocks_begin);
             clocks_late = clocks > clocks_end ? clocks - clocks_end : 0;
-            if (clocks + 1000 < clocks_end) { // ~27 us: not worth an alarm
-                now.hi = 0;
-                now.lo = clocks_end - clocks;
-                // Sleep until the drive would have it, or a break
-                SetAlarm(&now, &cdvdman_read_sectors_end_cb, NULL);
-                WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
-                if (break_req)
-                    CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
-            }
+            if (remaining == 0)
+                sleep_until(&start, clocks_end);
         }
-        cdvdman_stat.status = SCECdStatRead; // a seek ended before the first sectors
     }
 
     if (timed)
-        drive_read_ended();
+        drive_read_ended(clocks_late);
 
     // If we had a read that went past the end of media, after reading what we can, set the end of media error.
     if (endOfMedia) {
@@ -480,7 +548,7 @@ static void cdvdman_read_sectors_bounce(u32 lsn, u32 sectors, u16 sector_size, v
         if (sector_size != 2048)
             nsectors = 1;
 
-        cdvdman_read_sectors(rpos, nsectors, bounce_buf);
+        cdvdman_read_sectors(rpos, nsectors, bounce_buf, rpos == lsn ? BUFFER_USEC : 0);
         if (cdvdman_stat.err == SCECdErABRT)
             break;
 
@@ -572,7 +640,7 @@ static void cdvdman_read_thread(void *args)
         if (((u32)(req.buf)&3) || (req.sector_size != 2048))
             cdvdman_read_sectors_bounce(req.lba, req.sectors, req.sector_size, req.buf);
         else
-            cdvdman_read_sectors(req.lba, req.sectors, req.buf);
+            cdvdman_read_sectors(req.lba, req.sectors, req.buf, BUFFER_USEC);
         ReadPos = 0; /* Reset the buffer offset indicator. */
         cdvdman_stat.status = SCECdStatPause;
 

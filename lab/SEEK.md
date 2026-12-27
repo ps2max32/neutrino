@@ -51,7 +51,8 @@ layer 1 starts at the inside as well). Files are in `results/seek/`:
     below needed.
 - **Read-ahead**: after a read the drive goes on reading, into a buffer of 32
   sectors. A read that continues where the previous one ended gets those
-  sectors at once. When the buffer is full the drive pauses, and going on
+  sectors from the buffer. That still takes time, the same on a CD and a DVD:
+  1.2 ms for 1 to 4 sectors, 1.5 ms for 8, 1.86 ms for 16. When the buffer is full the drive pauses, and going on
   after that costs CD 11 ms, DVD 30 ms.
 - **The same single sector again** (lines `seek from <lsn> +0`): DVD 1.2 ms,
   from the buffer; CD 13-35 ms, a seek. The sector before it (`-1`) costs a
@@ -80,11 +81,24 @@ rotation, with a 16 sector buffer.
 
 | Disc | Reads | Drive | Model | Before the model |
 |---|---:|---:|---:|---:|
-| Quake III (CD), start to the first map | 958 | 12.3 s | 11.6 s | 1.35 s |
+| Quake III (CD), start to the first map | 958 | 12.3 s | 12.4 s | 1.35 s |
 | GT4 (DVD-9), start to the menus | 664 | 17.2 s | 16.6 s | 3.9 s |
 
 Traces and replays: `results/seek/{q3,gt4}-{trace,replay}.txt`. GT4's
 layer 1 starts at 1622384.
+
+## When the data is in the game's buffer
+
+A read must not only end at the right time: its data must not be there too
+early either. The drive leaves the buffer as it is during the seek, and then
+fills it at its read speed. LEGO Racers 2 depends on that. It reads its sounds
+one by one into the same buffer, and starts the next read while the SPU2 DMA
+still sends the previous sound from it. That DMA runs at 1512 KiB/s (measured
+on a SCPH-70004), the drive reads that place of the CD at about 1405 KiB/s: it
+never catches up, but half a millisecond too early can be too much.
+
+So cdvdman_emu starts each part of 8 sectors as late as the device allows, to
+end when the drive would. A device slower than the drive starts earlier.
 
 ## Other drives
 
