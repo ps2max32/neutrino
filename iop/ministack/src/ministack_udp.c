@@ -25,6 +25,8 @@ udp_socket_t *udp_bind(uint16_t port_src, udp_port_handler handler, void *handle
             udp_ports[i].port_src    = port_src;
             udp_ports[i].handler     = handler;
             udp_ports[i].handler_arg = handler_arg;
+            /* Online play: datagrams for this port are the loader's, also where the game uses the same address. */
+            smap_reserve_host_udp_port(port_src);
             return &udp_ports[i];
         }
     }
@@ -50,7 +52,8 @@ int handle_rx_udp(const uint8_t *hdr, uint16_t hdr_len)
     dport = ntohs(pkt->udp.port_dst);
 
     for (i=0; i<UDP_MAX_PORTS; i++) {
-        if (dport == udp_ports[i].port_src)
+        /* A free slot has port 0 and no handler */
+        if (udp_ports[i].handler != NULL && dport == udp_ports[i].port_src)
             return udp_ports[i].handler(&udp_ports[i], udp_ports[i].handler_arg, hdr, hdr_len);
     }
 

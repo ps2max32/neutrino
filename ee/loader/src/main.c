@@ -903,8 +903,8 @@ int main(int argc, char *argv[])
         }
 
         // mmce, udpfs, smb, nfs and dvr devices don't have a filesystem layer
-        if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "smb")) ||
-            (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
+        if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "udpfs-net")) ||
+            (!strcmp(sys.sBSD, "smb")) || (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
             sys.sBSDFS = "no";
 
         if (!strcmp(sys.sBSDFS, "no")) {

@@ -327,6 +327,23 @@ make release                  # releases/neutrino_<version>.7z: neutrino.elf, co
 
 The CI (`.github/workflows/ps2.yml`) builds with the LLVM and maxsdk commits that `ps2max.deps` names, and keeps the release package of every push as an artifact.
 
+## Online play over UDPFS (experimental)
+
+With `-bsd=udpfs-net` a game loaded over UDPFS can use the network adapter for its own online play. The game's network driver is replaced by a shim (`smap_inet.irx`, or `smap_eenet.irx` for games using EENET) that shares neutrino's `smap.irx`. It works with UDPFS only, and only some games have been tested.
+
+1. Set the PS2's IP address for neutrino in the `ministack.irx` entry of `config/bsd-udpfs-net.toml`.
+2. Start the game with `-bsd=udpfs-net`:
+   ```sh
+   neutrino.elf -bsd=udpfs-net -dvd=udpfs:path/to/filename.iso
+   ```
+3. In the game's own network settings, use a different IP address from the one in step 1.
+
+A launcher that always uses `-bsd=udpfs` can be given a copy of `bsd-udpfs-net.toml` named `bsd-udpfs.toml`.
+
+Known limitations:
+- Disc reads and the game's traffic share the network adapter and the IOP, so heavy reads can slow both down.
+- EENET games cannot stop or unload their network driver.
+
 ## Third-Party Loaders
 The following third-party projects use neutrino:
 
