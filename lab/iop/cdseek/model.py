@@ -41,6 +41,7 @@ for (lsn,n,gap),(ml,mn,mus) in zip(tr,meas):
     else:
         frm=nxt+buf if started else 0
         tot=seek(frm,lsn)+n*cps; kind='seek'; base=0; paused=False; fs=t+tot
+    tot=max(tot,1160+44*n) # at least the time to get them from the drive's buffer
     started=True; nxt=lsn+n; last=n
     out.append((kind,tot,mus)); t+=tot
 for k in ('thru','seek'):
