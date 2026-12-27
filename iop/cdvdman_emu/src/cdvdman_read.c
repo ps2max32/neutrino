@@ -231,6 +231,21 @@ static void drive_broken_at(u32 lsn)
     last_sectors = 0;
 }
 
+// A read has ended. A device slower than the drive ends it later than the drive
+// would have: the drive did not read ahead in that time. Counted as read-ahead,
+// its buffer would seem full, and the next read would pay for a pause that the
+// drive never makes, on top of the slow device.
+static void drive_read_ended(void)
+{
+    iop_sys_clock_t sysclock;
+    u64 clock_now;
+
+    GetSystemTime(&sysclock);
+    clock_now = (u64)sysclock.hi << 32 | sysclock.lo;
+    if (clock_now > clock_fill_start)
+        clock_fill_start = clock_now;
+}
+
 // After a read the drive goes on until its buffer is full, then it pauses
 int cdvdman_drive_reads_ahead(void)
 {
@@ -318,8 +333,10 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
     void *ptr;
     int endOfMedia = 0;
     int timed = 0;
-    u32 clocks_total = 0;  // the drive's time for what is still to come
+    u32 clocks_total = 0;  // the drive's time for all of it
     u32 clocks_sector = 0; // its time per sector
+    u32 clocks_late = 0;   // how far the device is behind the drive
+    iop_sys_clock_t start, now;
     u32 mediaLsnCount = fhi_get_lsn();
 
     M_DEBUG("    %s lsn=%lu sectors=%u buf=%p\n", __FUNCTION__, lsn, sectors, buf);
@@ -344,13 +361,14 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
 
     if ((cdvdman_settings.flags & CDVDMAN_COMPAT_FAST_READ) == 0) {
         timed = 1;
+        GetSystemTime(&start);
         clocks_total = accurate_read_clocks(lsn, sectors, &clocks_sector);
     }
 
     cdvdman_stat.err = SCECdErNO;
     for (ptr = buf, remaining = sectors; remaining > 0;) {
         unsigned int SectorsToRead = remaining;
-        u32 clocks_delay = 0;
+        u32 clocks_end = 0; // when the drive has this part, after the start
 
         // Cleared before break_req is looked at: a break after it wakes the wait
         ClearEventFlag(cdvdman_stat.intr_ef, ~CDVDEF_READ_END);
@@ -362,36 +380,24 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
         }
 
         if (timed) {
-            // Limit transfers to a maximum length of 8, at the drive's speed:
-            // this part ends when the drive would have the rest still to read
-            // (a seek comes before the first sectors, read-ahead makes them free)
-            u32 clocks_rest;
+            // Parts of 8 sectors, at the drive's speed: a part ends when the
+            // drive would have the rest still to read (a seek comes before the
+            // first sectors, read-ahead makes them free). When the device is
+            // behind, also what the drive has read since: larger parts are
+            // faster on most devices
+            u32 clocks_rest, most = 8 + clocks_late / clocks_sector;
 
-            if (SectorsToRead > 8)
-                SectorsToRead = 8;
+            if (SectorsToRead > most)
+                SectorsToRead = most;
 
             clocks_rest = (remaining - SectorsToRead) * clocks_sector;
-            if (clocks_rest > clocks_total)
-                clocks_rest = clocks_total;
-            clocks_delay = clocks_total - clocks_rest;
-            clocks_total = clocks_rest;
-            if (clocks_delay < 1000) // ~27 us: not worth an alarm
-                clocks_delay = 0;
-        }
-        if (clocks_delay > 0) {
-            iop_sys_clock_t TargetTime;
-
-            TargetTime.hi = 0;
-            TargetTime.lo = clocks_delay;
-            SetAlarm(&TargetTime, &cdvdman_read_sectors_end_cb, NULL);
+            if (clocks_rest < clocks_total)
+                clocks_end = clocks_total - clocks_rest;
         }
 
         cdvdman_stat.err = fhi_read_sectors(lsn, ptr, SectorsToRead);
-        if (cdvdman_stat.err != SCECdErNO) {
-            if (clocks_delay > 0)
-                CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
+        if (cdvdman_stat.err != SCECdErNO)
             break;
-        }
 
         /* PS2LOGO Decryptor algorithm; based on misfire's code (https://github.com/mlafeldt/ps2logo)
            The PS2 logo is stored within the first 12 sectors, scrambled.
@@ -417,14 +423,29 @@ static void cdvdman_read_sectors(u32 lsn, unsigned int sectors, void *buf)
         lsn += SectorsToRead;
         ReadPos += SectorsToRead * 2048;
 
-        if (clocks_delay > 0) {
-            // Sleep until the required amount of time has been spent, or a break
-            WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
-            if (break_req)
-                CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
+        if (timed) {
+            // Counted from the start of the read: a slow part is made up for
+            // by the next ones
+            u32 clocks;
+
+            GetSystemTime(&now);
+            clocks = now.lo - start.lo;
+            clocks_late = clocks > clocks_end ? clocks - clocks_end : 0;
+            if (clocks + 1000 < clocks_end) { // ~27 us: not worth an alarm
+                now.hi = 0;
+                now.lo = clocks_end - clocks;
+                // Sleep until the drive would have it, or a break
+                SetAlarm(&now, &cdvdman_read_sectors_end_cb, NULL);
+                WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_READ_END, WEF_AND, NULL);
+                if (break_req)
+                    CancelAlarm(&cdvdman_read_sectors_end_cb, NULL);
+            }
         }
         cdvdman_stat.status = SCECdStatRead; // a seek ended before the first sectors
     }
+
+    if (timed)
+        drive_read_ended();
 
     // If we had a read that went past the end of media, after reading what we can, set the end of media error.
     if (endOfMedia) {
