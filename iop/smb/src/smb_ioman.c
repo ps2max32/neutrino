@@ -1,5 +1,5 @@
 /*
- * smb_ioman.irx: the "smb:" iomanX device for the loader, read-only.
+ * smb_ioman.irx: the "smb:" iomanX device for the loader.
  * smb:/DVD/game.iso is DVD\game.iso on the share.
  *
  * Arguments: ip= mask= gw= srv= user= pass= share=
@@ -40,10 +40,6 @@ static int smb_eio(void)
 static int smb_dev_open(iomanX_iop_file_t *f, const char *name, int flags, int mode)
 {
         int i, rc = -EMFILE;
-
-        if ((flags & FIO_O_RDWR) != FIO_O_RDONLY) {
-                return -EROFS;
-        }
         WaitSema(sema);
         if (smb == NULL && smb_connect()) {
                 rc = -EIO;
@@ -57,7 +53,12 @@ static int smb_dev_open(iomanX_iop_file_t *f, const char *name, int flags, int m
         if (i == MAX_FILES) {
                 goto out;
         }
-        files[i].fid = smb_open(name);
+        files[i].fid = smb_open(name, O_RDONLY);
+        if (files[i].fid != NULL && (flags & FIO_O_WRONLY)) {
+                usmb2_close(smb, files[i].fid);
+                free(files[i].fid);
+                files[i].fid = smb_open(name, O_RDWR);
+        }
         if (files[i].fid == NULL) {
                 rc = -ENOENT;
                 goto out;
@@ -68,6 +69,7 @@ static int smb_dev_open(iomanX_iop_file_t *f, const char *name, int flags, int m
          */
         if (usmb2_size(smb, files[i].fid) == -1) {
                 usmb2_close(smb, files[i].fid);
+                free(files[i].fid);
                 files[i].fid = NULL;
                 rc = -EIO;
                 goto out;
@@ -87,6 +89,7 @@ static int smb_dev_close(iomanX_iop_file_t *f)
 
         WaitSema(sema);
         usmb2_close(smb, file->fid);
+        free(file->fid);
         file->fid = NULL;
         SignalSema(sema);
         return 0;
@@ -110,6 +113,27 @@ static int smb_dev_read(iomanX_iop_file_t *f, void *buf, int size)
                 return -EIO;
         }
         file->pos += rc;
+        return rc;
+}
+
+static int smb_dev_write(iomanX_iop_file_t *f, void *buf, int size)
+{
+        typeof(files[0]) *file = f->privdata;
+        int rc;
+
+        if (size <= 0) {
+                return 0;
+        }
+        WaitSema(sema);
+        rc = smb_pwrite(file->fid, buf, size, file->pos);
+        SignalSema(sema);
+        if (rc < 0) {
+                return -EIO;
+        }
+        file->pos += rc;
+        if (file->pos > file->size) {
+                file->size = file->pos;
+        }
         return rc;
 }
 
@@ -141,7 +165,7 @@ static iomanX_iop_device_ops_t smb_ops = {
         smb_dev_open,
         smb_dev_close,
         smb_dev_read,
-        (void *)smb_eio, /* write */
+        smb_dev_write,
         smb_dev_lseek,
         (void *)smb_eio, /* ioctl */
         (void *)smb_eio, /* remove */

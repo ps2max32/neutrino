@@ -62,7 +62,7 @@ void print_usage()
     printf("                    - udpfs  (file system)\n");
     printf("                    - ilink  (block device)\n");
     printf("                    - mmce   (file system)\n");
-    printf("                    - smb    (file system, read-only)\n");
+    printf("                    - smb    (file system, read/write)\n");
     printf("                    - nfs    (file system, read-only)\n");
     printf("                    - dvr    (file system, PSX DVR)\n");
     printf("                    Old names still accepted: ata-net, udpbd-hdd, udpfs-hdd\n");
