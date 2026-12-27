@@ -32,6 +32,7 @@ struct SSystemSettings {
     char *sDEV9;     // -dev9=: what the game sees of the DEV9 (hide/share), NULL = automatic
     char *sDEV9Game; // per-game default from compat.toml ("dev9")
     char *sLog;      // -log=: where neutrino's log goes (udp), NULL or "no" = nowhere
+    char *sIP;       // -ip=: override IP address passed to ministack.irx
     int bDebug;
     int bLogo;
     int bQuickBoot;

@@ -203,6 +203,8 @@ static int parse_cmdline_args(int argc, char *argv[], int *out_iELFArgcStart)
             sys.sDEV9 = &argv[i][6];
         else if (!strncmp(argv[i], "-log=", 5))
             sys.sLog = &argv[i][5];
+        else if (!strncmp(argv[i], "-ip=", 4))
+            sys.sIP = &argv[i][4];
         else if (!strncmp(argv[i], "-cwd=", 5))
             continue; // already handled before config loading
         else if (!strncmp(argv[i], "-dbc", 4))
@@ -918,6 +920,18 @@ int main(int argc, char *argv[])
     if (log_modules && load_config_file("log", sys.sLog) < 0) {
         printf("ERROR: log %s failed\n", sys.sLog);
         return -1;
+    }
+
+    if (sys.sIP != NULL && sys.sIP[0] != '\0') {
+        static char s_ip_arg[40];
+        snprintf(s_ip_arg, sizeof(s_ip_arg), "ip=%s", sys.sIP);
+        for (int m = 0; m < MAX_MODULES; m++) {
+            if (sys.mod[m].file && strstr(sys.mod[m].file, "ministack")) {
+                sys.mod[m].args = s_ip_arg;
+                sys.mod[m].arg_len = (int)strlen(s_ip_arg) + 1;
+                break;
+            }
+        }
     }
 
     /*
