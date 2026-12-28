@@ -72,6 +72,8 @@ void print_usage()
     printf("                    when neutrino uses the DEV9 itself (ata, udpbd, udpfs, smb, nfs, -log=udp):\n");
     printf("                    - hide  (game sees no network adapter and no HDD) (default)\n");
     printf("                    - share (game may use the part neutrino does not use)\n");
+    printf("                    - online (as share, and the game may use the network adapter\n");
+    printf("                      together with neutrino, experimental)\n");
     printf("                    Default: share with an emulated HDD (-ata0/-ata1) and for\n");
     printf("                    the games in compat.toml that use the HDD or network\n");
     printf("\n");
@@ -430,7 +432,7 @@ static uint8_t *build_irx_table(int dvd_active)
 
 /*
  * DEV9 (network adapter and internal HDD): the parts neutrino uses itself,
- * and whether the game may use the rest (-dev9=hide|share)
+ * and whether the game may use the rest (-dev9=hide|share|online)
  */
 static int dev9_use_ata, dev9_use_net, dev9_use_dvr;
 
@@ -470,16 +472,21 @@ static void bsd_apply_alias(void)
     }
 }
 
+static int dev9_mode_valid(const char *mode)
+{
+    return !strcmp(mode, "hide") || !strcmp(mode, "share") || !strcmp(mode, "online");
+}
+
 static const char *dev9_mode(int ata_emu)
 {
     if (dev9_use_dvr)
         return "share"; // the PSX DVR shares it with the console
     if (sys.sDEV9 != NULL)
         return sys.sDEV9;
-    if (ata_emu)
+    if (ata_emu && (sys.sDEV9Game == NULL || strcmp(sys.sDEV9Game, "online") != 0))
         return "share"; // the game's HDD modules need DEV9 for the emulated HDD
     if (sys.sDEV9Game != NULL) {
-        if (!strcmp(sys.sDEV9Game, "hide") || !strcmp(sys.sDEV9Game, "share"))
+        if (dev9_mode_valid(sys.sDEV9Game))
             return sys.sDEV9Game;
         printf("WARNING: per-game dev9 = \"%s\" not supported\n", sys.sDEV9Game);
     }
@@ -487,21 +494,23 @@ static const char *dev9_mode(int ata_emu)
 }
 
 // The game's DEV9: neutrino's DEV9 driver, and the game's modules for the
-// parts neutrino uses faked
+// parts neutrino uses faked. Online: the game's network driver is replaced by
+// one that shares the network adapter with neutrino.
 static int dev9_apply(const char *mode)
 {
-    int hide = !strcmp(mode, "hide");
+    int hide   = !strcmp(mode, "hide");
+    int online = !strcmp(mode, "online") && dev9_use_net;
 
     printf("DEV9: neutrino uses the %s, %s\n",
            dev9_use_dvr ? "DVR" : (dev9_use_ata && dev9_use_net) ? "HDD and network" : dev9_use_ata ? "HDD" : "network",
-           hide ? "the game sees no DEV9" : "the game may use the rest");
+           hide ? "the game sees no DEV9" : online ? "the game shares the network" : "the game may use the rest");
     if (hide)
         return load_config_file("dev9-hide", NULL);
     if (load_config_file("dev9-share", NULL) < 0)
         return -1;
     if (dev9_use_ata && load_config_file("dev9-fake-ata", NULL) < 0)
         return -1;
-    if (dev9_use_net && load_config_file("dev9-fake-net", NULL) < 0)
+    if (dev9_use_net && load_config_file(online ? "dev9-online" : "dev9-fake-net", NULL) < 0)
         return -1;
     return 0;
 }
@@ -831,7 +840,7 @@ int main(int argc, char *argv[])
         printf("ERROR: -log=%s not supported\n", sys.sLog);
         return -1;
     }
-    if (sys.sDEV9 != NULL && strcmp(sys.sDEV9, "hide") != 0 && strcmp(sys.sDEV9, "share") != 0) {
+    if (sys.sDEV9 != NULL && !dev9_mode_valid(sys.sDEV9)) {
         printf("ERROR: -dev9=%s not supported\n", sys.sDEV9);
         return -1;
     }
@@ -887,6 +896,7 @@ int main(int argc, char *argv[])
                 config_preload_file("dev9-share");
                 config_preload_file("dev9-fake-ata");
                 config_preload_file("dev9-fake-net");
+                config_preload_file("dev9-online");
             }
             dev9_late = 1;
         }
@@ -903,8 +913,8 @@ int main(int argc, char *argv[])
         }
 
         // mmce, udpfs, smb, nfs and dvr devices don't have a filesystem layer
-        if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "udpfs-net")) ||
-            (!strcmp(sys.sBSD, "smb")) || (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
+        if ((!strcmp(sys.sBSD, "mmce")) || (!strcmp(sys.sBSD, "udpfs")) || (!strcmp(sys.sBSD, "smb")) ||
+            (!strcmp(sys.sBSD, "nfs")) || (!strcmp(sys.sBSD, "dvr")))
             sys.sBSDFS = "no";
 
         if (!strcmp(sys.sBSDFS, "no")) {

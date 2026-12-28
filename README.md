@@ -105,6 +105,8 @@ Options:
                     when neutrino uses the DEV9 itself (ata, udpbd, udpfs, smb, nfs, -log=udp):
                     - hide  (game sees no network adapter and no HDD) (default)
                     - share (game may use the part neutrino does not use)
+                    - online (as share, and the game may use the network adapter
+                      together with neutrino, experimental)
                     Default: share with an emulated HDD (-ata0/-ata1) and for
                     the games in compat.toml that use the HDD or network
 
@@ -327,18 +329,18 @@ make release                  # releases/neutrino_<version>.7z: neutrino.elf, co
 
 The CI (`.github/workflows/ps2.yml`) builds with the LLVM and maxsdk commits that `ps2max.deps` names, and keeps the release package of every push as an artifact.
 
-## Online play over UDPFS (experimental)
+## Online play (experimental)
 
-With `-bsd=udpfs-net` a game loaded over UDPFS can use the network adapter for its own online play. The game's network driver is replaced by a shim (`smap_inet.irx`, or `smap_eenet.irx` for games using EENET) that shares neutrino's `smap.irx`. It works with UDPFS only, and only some games have been tested.
+With `-dev9=online` a game can use the network adapter for its own online play while neutrino uses it too. The game's network driver is replaced by one that shares neutrino's `smap.irx`: `smap_inet.irx`, or `smap_eenet.irx` for games using EENET. Only some games have been tested, and only with UDPFS. UDPBD, SMB and NFS use the same network modules, but are untested.
 
-1. Set the PS2's IP address for neutrino in the `ministack.irx` entry of `config/bsd-udpfs-net.toml`.
-2. Start the game with `-bsd=udpfs-net`:
+1. Set the PS2's IP address for neutrino in the config of the `-bsd` driver, as without online play.
+2. Start the game with `-dev9=online`:
    ```sh
-   neutrino.elf -bsd=udpfs-net -dvd=udpfs:path/to/filename.iso
+   neutrino.elf -bsd=udpfs -dev9=online -dvd=udpfs:path/to/filename.iso
    ```
 3. In the game's own network settings, use a different IP address from the one in step 1.
 
-A launcher that always uses `-bsd=udpfs` can be given a copy of `bsd-udpfs-net.toml` named `bsd-udpfs.toml`.
+To enable it for one game only, add `dev9 = "online"` to the game in `config/compat.toml`. For all games, set `default_dev9 = "online"` in `config/system.toml`.
 
 Known limitations:
 - Disc reads and the game's traffic share the network adapter and the IOP, so heavy reads can slow both down.

@@ -122,7 +122,8 @@ static int smap_inet_xmit(void *priv, int flags)
     if (!g_started || g_netdev_pkt_deq == NULL || g_netdev_free_pkt == NULL) return 0;
     while ((pkt = g_netdev_pkt_deq(&g_dev_ops.sndq)) != NULL) {
         int pkt_len = (int)(pkt->wp - pkt->rp);
-        if (pkt_len > 0 && pkt_len <= 1536) {
+        /* smap_transmit reads whole words, by DMA or not: an unaligned packet is dropped, as in ps2sdk's driver */
+        if (pkt_len > 0 && pkt_len <= 1536 && ((uintptr_t)pkt->rp & 3) == 0) {
             smap_transmit(pkt->rp, (uint16_t)pkt_len, NULL, 0);
             g_tx_packets++; g_tx_bytes += (u32)pkt_len;
         }
@@ -167,15 +168,17 @@ static int smap_inet_control(void *priv, int code, void *ptr, int len)
         uint32_t hash[4] = {0, 0, 0, 0};
         const uint8_t *addrs = (const uint8_t *)ptr;
         int count, i;
-        if (len < 0 || (len > 0 && ptr == NULL)) return -1;
-        count = len / 6;
+        if (len < 0 ? ptr != NULL : (len > 0 && ptr == NULL)) return -1;
+        if (len < 0) /* all multicast frames */
+            for (i = 0; i < 4; i++) hash[i] = 0xFFFFu;
+        count = len < 0 ? 0 : len / 6;
         for (i = 0; i < count; i++) {
             uint32_t crc = eth_crc32(&addrs[i * 6]);
             uint32_t idx = (crc >> 26) & 0x3Fu;
             hash[3u - (idx >> 4)] |= (1u << (idx & 0x0Fu));
         }
         smap_set_multicast_hash(hash);
-        smap_set_rx_mode(count > 0 ? (SMAP_E3_RX_MCAST | SMAP_E3_RX_BCAST) : SMAP_E3_RX_BCAST);
+        smap_set_rx_mode((len < 0 || count > 0) ? (SMAP_E3_RX_MCAST | SMAP_E3_RX_BCAST) : SMAP_E3_RX_BCAST);
         return 0;
     }
     case sceInetNDCC_GET_RX_PACKETS:

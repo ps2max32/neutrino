@@ -1,0 +1,13 @@
+# Name of loaded config, to show to user
+name = "DEV9 shared: the game uses the network adapter together with neutrino (-dev9=online)"
+
+# Drivers that take the place of the game's own, and share neutrino's smap.irx.
+# load_order: after smap.irx (20), and before fakemod.irx (30)
+[[module]]
+file = "smap_inet.irx" # SMAP.IRX: Sony INET, SN Systems, AVE-TCP
+load_order = 25
+env = ["EE"]
+[[module]]
+file = "smap_eenet.irx" # ENT_SMAP.IRX: EENET
+load_order = 25
+env = ["EE"]
