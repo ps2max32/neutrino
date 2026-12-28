@@ -29,7 +29,7 @@ DVR PFS            | PSX DESR   |![x](https://progress-bar.xyz/3?scale=2&suffix=
 iLink / IEEE1394   | FAT        |![x](https://progress-bar.xyz/6?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/10)  | Block Device | `ilink`
 UDPBD              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `udpbd`
 UDPFS              | ALL        |![x](https://progress-bar.xyz/10?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | File System  | `udpfs`
-SMB (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
+SMB                | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `smb`
 NFS (read-only)    | FAT        |![x](https://progress-bar.xyz/5?scale=2&suffix=MB/s)                              | ![x](https://progress-bar.xyz/100) | File System  | `nfs`
 ATA (internal HDD) | FAT        |![x](https://progress-bar.xyz/30?scale=2&suffix=MB/s)                             | ![x](https://progress-bar.xyz/100) | Block Device | `ata`
 
@@ -95,7 +95,7 @@ Options:
                     - udpfs  (file system)
                     - ilink  (block device)
                     - mmce   (file system)
-                    - smb    (file system, read-only)
+                    - smb    (file system)
                     - nfs    (file system, read-only)
                     - dvr    (file system, PSX DVR)
                     Old names still accepted: ata-net, udpbd-hdd, udpfs-hdd
@@ -202,8 +202,8 @@ Usage examples:
 `-dvd=smb:path/to/filename.iso` plays a game from a share on an SMB2
 file server, over the network adapter. It uses
 [usmb2](https://github.com/sahlberg/usmb2), a minimal SMB2 client with its
-own tiny TCP/IP stack. Only DVD images are supported: the driver is
-read-only, so it cannot hold HDD or memory card images.
+own tiny TCP/IP stack. DVD images are opened read-only. Virtual memory
+cards can be written to. HDD images have not been tested.
 
 On a fat PS2 over 100 Mbit, a 16 kbyte read takes 3.1 ms (5.3 MB/s while
 reading), most of it DMA'd straight into the game's buffer, with any

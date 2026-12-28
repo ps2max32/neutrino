@@ -116,7 +116,7 @@ int smb_connect(void)
         return 0;
 }
 
-uint8_t *smb_open(const char *path)
+uint8_t *smb_open(const char *path, int mode)
 {
         char name[SMB_NAME_MAX + 1];
         int i;
@@ -132,7 +132,7 @@ uint8_t *smb_open(const char *path)
                 name[i] = path[i] == '/' ? '\\' : path[i];
         }
         name[i] = 0;
-        return usmb2_open(smb, name, O_RDONLY);
+        return usmb2_open(smb, name, mode);
 }
 
 /* The most one READ asks for: what usmb2 can take at once */
@@ -149,6 +149,25 @@ int smb_pread(uint8_t *fid, void *buf, int count, uint64_t offset)
         for (done = 0; done < count; done += rc) {
                 n = count - done > READ_MAX ? READ_MAX : count - done;
                 rc = usmb2_pread(smb, fid, (uint8_t *)buf + done, n, offset + done);
+                if (rc <= 0 || rc > n) {
+                        return done ? done : -1;
+                }
+                if (rc < n) {
+                        return done + rc;
+                }
+        }
+        return done;
+}
+
+#define WRITE_MAX 1024
+
+int smb_pwrite(uint8_t *fid, const void *buf, int count, uint64_t offset)
+{
+        int done, n, rc;
+
+        for (done = 0; done < count; done += rc) {
+                n = count - done > WRITE_MAX ? WRITE_MAX : count - done;
+                rc = usmb2_pwrite(smb, fid, (uint8_t *)buf + done, n, offset + done);
                 if (rc <= 0 || rc > n) {
                         return done ? done : -1;
                 }
