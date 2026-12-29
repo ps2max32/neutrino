@@ -344,7 +344,6 @@ To enable it for one game only, add `dev9 = "online"` to the game in `config/com
 
 Known limitations:
 - Disc reads and the game's traffic share the network adapter and the IOP, so heavy reads can slow both down.
-- EENET games cannot stop or unload their network driver.
 
 ## Third-Party Loaders
 The following third-party projects use neutrino:

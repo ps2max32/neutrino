@@ -63,11 +63,17 @@ static int hook_loadopt(const char *path,const LMWOoption *option)
 static int hook_stop(int id,int n,char *args,int *res)
 {
     if(id==VIRTUAL_ID) {
-        printf("smap_eenet: adapter stop/unload is not supported\n"); return -1;
+        if(eent_stop()<0) { printf("smap_eenet: the adapter does not stop\n"); return -1; }
+        if(res) *res=MODULE_NO_RESIDENT_END;
+        return id;
     }
     return old_stop(id,n,args,res);
 }
-static int hook_unload(int id) { return id==VIRTUAL_ID?-1:old_unload(id); }
+static int hook_unload(int id)
+{
+    if(id==VIRTUAL_ID) return eent_stop()<0?-1:id;
+    return old_unload(id);
+}
 static int hook_search(const char *name)
 {
     if(name_is_ent(name)) return eent_loaded()?VIRTUAL_ID:-202;

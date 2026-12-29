@@ -67,6 +67,7 @@ static struct buffers {
 #define rx_scratch   (bufs->rx_scratch)
 #define rx_ring      (bufs->rx_ring)
 static unsigned head,tail,count;
+static int keep_bufs; /* the EE has known them: not freed, but used again */
 static volatile int active,loaded,terminating,epoch,control_pending,tx_pending;
 static int rx_credit=-1,rpc_up=-1,events=-1,worker_id=-1,rpc_id=-1;
 static iop_sys_clock_t link_clock;
@@ -159,7 +160,8 @@ static void *control(int fn,void *buf,int bytes)
     }
     switch(fn) {
     case 1:
-        clear_queue(); tx_pending=0; active=1; control_pending|=1; wake();
+        /* 4: a stack that starts again has to hear the link again, also when it did not change */
+        clear_queue(); tx_pending=0; active=1; control_pending|=1|4; wake();
         value=0; memcpy(buf,&value,4); break;
     case 2:
         active=0; clear_queue(); tx_pending=0; control_pending|=1; wake();
@@ -256,7 +258,7 @@ static int launch_failed(int result)
     if(rpc_up>=0) DeleteSema(rpc_up);
     if(events>=0) DeleteEventFlag(events);
     rx_credit=rpc_up=events=-1;
-    FreeSysMemory(bufs); bufs=NULL;
+    if(!keep_bufs) { FreeSysMemory(bufs); bufs=NULL; }
     return result;
 }
 static void worker(void *arg)
@@ -277,7 +279,7 @@ static void worker(void *arg)
     if(d_add(ep.iop_ready_cmd,credit_command,0)<0) goto done;
     credit_handler=1;
     rpc_id=thread(rpc_thread,16); if(rpc_id<0) goto done;
-    shared=1; WaitSema(rpc_up);
+    shared=1; keep_bufs=1; WaitSema(rpc_up);
     if(d_buffers(&desc,&ep)<0 || !ep.ee_buffer || terminating) goto done;
     USec2SysClock(LINK_USEC,&link_clock);
     if(SetAlarm(&link_clock,link_alarm,0)<0) goto done;
@@ -286,8 +288,9 @@ static void worker(void *arg)
         if(WaitEventFlag(events,EV_WORK|EV_LINK,WEF_OR|WEF_CLEAR,&bits)<0) break;
         s=lock(); pending=control_pending; control_pending=0; unlock(s);
         if(pending&1) ready(active?1:0);
+        if(pending&4) old_state=old_media=0xffffffffu;
         do { moved=transmit_one(); moved|=receive_one(); } while(moved && !terminating);
-        if((bits&EV_LINK) || (pending&2)) {
+        if((bits&EV_LINK) || (pending&6)) {
             uint32_t state,media; smap_get_link_status(&link,&mode);
             state=link?3u:2u; media=media_from_smap(mode);
             if(state!=old_state) { notify(2,state); old_state=state; }
@@ -308,26 +311,44 @@ done:
     if(registered) { d_unregister(&desc,&ep); registered=0; }
     /* Once the RPC server was up, the EE may know these buffers and still write to them: they stay then. */
     if(!shared && quiet) launch_failed(0);
-    ExitThread();
+    /* The EE stack ended: the game can start the driver again */
+    loaded=0; ExitThread();
 }
 int eent_loaded(void) { return loaded; }
 int eent_launch(void)
 {
-    int r;
+    int r,i;
+    for(i=0;i<100 && loaded && terminating;++i) DelayThread(10000); /* the last worker is ending */
     if(loaded) return terminating?-1:0;
+    if(worker_id>=0) { TerminateThread(worker_id); DeleteThread(worker_id); worker_id=-1; }
     if(resolve()<0) { printf("smap_eenet: required network exports unavailable\n"); return -1; }
-    bufs=AllocSysMemory(ALLOC_FIRST,sizeof(*bufs),NULL);
+    if(bufs!=NULL) {
+        if(rx_credit>=0) DeleteSema(rx_credit);
+        if(rpc_up>=0) DeleteSema(rpc_up);
+        if(events>=0) DeleteEventFlag(events);
+        rx_credit=rpc_up=events=-1;
+    } else bufs=AllocSysMemory(ALLOC_FIRST,sizeof(*bufs),NULL);
     if(bufs==NULL) { printf("smap_eenet: out of IOP memory\n"); return -400; } /* KE_NO_MEMORY */
     memset(bufs,0,sizeof(*bufs));
+    active=terminating=control_pending=tx_pending=0;
     rx_credit=sema(); if(rx_credit<0) return launch_failed(rx_credit);
     rpc_up=sema(); if(rpc_up<0) return launch_failed(rpc_up);
     events=event_flag(); if(events<0) return launch_failed(events);
     r=smap_claim_game_rx_callback(receive_frame);
     if(r<0) return launch_failed(r);
-    claimed=1; worker_id=thread(worker,18);
+    claimed=1; loaded=1; worker_id=thread(worker,18);
     if(worker_id<0) {
-        smap_release_game_rx_callback(receive_frame); claimed=0;
+        smap_release_game_rx_callback(receive_frame); claimed=0; loaded=0;
         return launch_failed(worker_id);
     }
-    loaded=1; return 0;
+    return 0;
+}
+/* The game stops the driver: the worker ends, and the next launch registers with the EE stack anew */
+int eent_stop(void)
+{
+    int i;
+    if(!loaded) return 0;
+    terminated();
+    for(i=0;i<200 && loaded;++i) DelayThread(10000);
+    return loaded?-1:0;
 }
