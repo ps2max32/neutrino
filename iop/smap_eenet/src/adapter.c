@@ -69,7 +69,8 @@ static struct buffers {
 static unsigned head,tail,count;
 static int keep_bufs; /* the EE has known them: not freed, but used again */
 static volatile int active,loaded,terminating,epoch,control_pending,tx_pending;
-static int rx_credit=-1,rpc_up=-1,events=-1,worker_id=-1,rpc_id=-1;
+static volatile int rx_credit; /* the EE can take one frame */
+static int rpc_up=-1,events=-1,worker_id=-1,rpc_id=-1;
 static iop_sys_clock_t link_clock;
 static int registered,claimed,tx_handler,credit_handler;
 static uint32_t rx_dropped,tx_errors;
@@ -130,10 +131,12 @@ static int receive_frame(uint16_t n,const uint8_t *hdr,uint16_t hdr_n)
 }
 static void outgoing_command(void *packet,void *arg)
 { (void)packet; (void)arg; tx_pending=1; wake(); }
+/* In interrupt context, as all SIF command handlers */
 static void credit_command(void *packet,void *arg)
 {
     struct command *cmd=packet; (void)arg;
-    if(cmd->value>0) { iSignalSema(rx_credit); wake(); } else PollSema(rx_credit);
+    rx_credit=cmd->value>0;
+    if(rx_credit) wake();
 }
 static int terminated(void) { active=0; terminating=1; ++epoch; wake(); return 0; }
 static void ready(int value)
@@ -237,16 +240,16 @@ static int transmit_one(void)
 static int receive_one(void)
 {
     unsigned n,padded; int s;
-    if(!active || PollSema(rx_credit)<0) return 0;
     s=lock();
-    if(!count || !active) { unlock(s); SignalSema(rx_credit); return 0; }
+    if(!active || !rx_credit || !count) { unlock(s); return 0; }
     n=rx_ring[head].bytes;
+    if(n<14u || n>FRAME_MAX || !ep.ee_buffer) {
+        head=(head+1u)%RX_FRAMES; --count; ++rx_dropped; unlock(s); return 1;
+    }
+    rx_credit=0;
     memset(&to_ee,0,sizeof(to_ee)); to_ee.bytes=n;
     memcpy(to_ee.frame,rx_ring[head].frame,n);
     head=(head+1u)%RX_FRAMES; --count; unlock(s);
-    if(n<14u || n>FRAME_MAX || !ep.ee_buffer) {
-        ++rx_dropped; SignalSema(rx_credit); return 1;
-    }
     padded=(n+7u)&~3u;
     d_send(0,ep.ee_in_cmd,&frame_cmd,sizeof(frame_cmd),&to_ee,
         (void *)(uintptr_t)ep.ee_buffer,(int)padded);
@@ -254,10 +257,9 @@ static int receive_one(void)
 }
 static int launch_failed(int result)
 {
-    if(rx_credit>=0) DeleteSema(rx_credit);
     if(rpc_up>=0) DeleteSema(rpc_up);
     if(events>=0) DeleteEventFlag(events);
-    rx_credit=rpc_up=events=-1;
+    rpc_up=events=-1;
     if(!keep_bufs) { FreeSysMemory(bufs); bufs=NULL; }
     return result;
 }
@@ -323,15 +325,13 @@ int eent_launch(void)
     if(worker_id>=0) { TerminateThread(worker_id); DeleteThread(worker_id); worker_id=-1; }
     if(resolve()<0) { printf("smap_eenet: required network exports unavailable\n"); return -1; }
     if(bufs!=NULL) {
-        if(rx_credit>=0) DeleteSema(rx_credit);
         if(rpc_up>=0) DeleteSema(rpc_up);
         if(events>=0) DeleteEventFlag(events);
-        rx_credit=rpc_up=events=-1;
+        rpc_up=events=-1;
     } else bufs=AllocSysMemory(ALLOC_FIRST,sizeof(*bufs),NULL);
     if(bufs==NULL) { printf("smap_eenet: out of IOP memory\n"); return -400; } /* KE_NO_MEMORY */
     memset(bufs,0,sizeof(*bufs));
-    active=terminating=control_pending=tx_pending=0;
-    rx_credit=sema(); if(rx_credit<0) return launch_failed(rx_credit);
+    active=terminating=control_pending=tx_pending=rx_credit=0;
     rpc_up=sema(); if(rpc_up<0) return launch_failed(rpc_up);
     events=event_flag(); if(events<0) return launch_failed(events);
     r=smap_claim_game_rx_callback(receive_frame);
