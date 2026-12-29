@@ -2,7 +2,6 @@
 // Interrupts, the data cache, the BIOS's table of system calls, IOP memory
 #include <kernel.h>
 #include <sifdma.h>
-#include <smem.h>
 
 #define STATUS_EIE 0x10000
 
@@ -72,21 +71,4 @@ void *GetSyscallHandler(int number)
         EIntr();
 
     return handler;
-}
-
-u32 smem_write(void *addr, void *buf, u32 size)
-{
-    vu32 *dst    = (vu32 *)((u32)addr + 0xbc000000); // IOP memory, uncached
-    u32 *src     = buf;
-    int enabled  = DIntr();
-
-    ee_kmode_enter();
-    for (u32 i = 0; i < size / 4; i++)
-        dst[i] = src[i];
-    ee_kmode_exit();
-
-    if (enabled)
-        EIntr();
-
-    return size;
 }

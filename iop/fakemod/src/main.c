@@ -1,3 +1,4 @@
+#include <cdvdman.h>
 #include <intrman.h>
 #include <loadcore.h>
 #include <sifcmd.h>
@@ -5,6 +6,8 @@
 #include <sysclib.h>
 #include <xmodload.h>
 
+#include "../../cdvdman_emu/include/cdvdman_emu.h"
+#include "cdvd_modules.h"
 #include "fakemod_config.h"
 #include "ioplib.h"
 #include "elf.h"
@@ -315,23 +318,60 @@ static int Hook_SearchModuleByName(char *modname)
 }
 
 //--------------------------------------------------------------
+// Report the version and sizes of Sony's CDVDMAN and CDVDFSV, not those of
+// neutrino's. Capcom's collections compare the sizes, and hang if they differ
+static void report_cdvd_module(ModuleStatus *status)
+{
+    const struct cdvd_modules *cdvd;
+    int param = 0, i;
+
+    if (!fmd.cdvd_emu)
+        return;
+
+    if (strcmp(status->name, "cdvd_driver") == 0)
+        i = CDVD_MODULE_MAN;
+    else if (strcmp(status->name, "cdvd_ee_driver") == 0)
+        i = CDVD_MODULE_FSV;
+    else
+        return;
+
+    sceCdSC(CDSC_NEUTRINO_MODULES, &param);
+    cdvd = (const struct cdvd_modules *)param;
+    if (cdvd->ver != 0)
+        status->version = cdvd->ver;
+    if (cdvd->size[i].text != 0) {
+        status->text_size = cdvd->size[i].text;
+        status->data_size = cdvd->size[i].data;
+        status->bss_size  = cdvd->size[i].bss;
+    }
+}
+
+//--------------------------------------------------------------
 static int Hook_ReferModuleStatus(int id, ModuleStatus *status)
 {
     struct FakeModule *mod;
+    int rv;
 
     //M_DEBUG("%s(0x%x, ...)\n", __FUNCTION__, id);
 
     mod = checkFakemodById(id, fmd.fake);
     if (mod != NULL && mod->returnLoad == 0) {
         //M_DEBUG("- FAKING! id=0x%x\n", mod->id);
-        memset(status, 0, sizeof(ModuleStatus));
+        // Flags, entry, gp, address and sizes: of neutrino's module with this name, if it has one
+        rv = org_SearchModuleByName(mod->name);
+        if (rv < 0 || org_ReferModuleStatus(rv, status) != 0)
+            memset(status, 0, sizeof(ModuleStatus));
         strcpy(status->name, mod->name);
         status->version = mod->version;
         status->id = mod->id;
-        return id;
+        report_cdvd_module(status);
+        return 0;
     }
 
-    return org_ReferModuleStatus(id, status);
+    rv = org_ReferModuleStatus(id, status);
+    if (rv == 0)
+        report_cdvd_module(status);
+    return rv;
 }
 
 //--------------------------------------------------------------

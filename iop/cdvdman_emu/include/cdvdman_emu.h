@@ -76,6 +76,7 @@ int cdvdman_stm_ee(const u32 *req);
 
 // Codes for use with sceCdSC()
 #define CDSC_NEUTRINO_SHUTDOWN 0x00000001 // Stop new reads and drain the current read.
+#define CDSC_NEUTRINO_MODULES  0x00000002 // Get the modules neutrino replaces (struct cdvd_modules *).
 #define CDSC_GET_DEBUG_STATUS 0xFFFFFFF0 // Get debug status flag.
 #define CDSC_GET_INTRFLAG     0xFFFFFFF5 // Get interrupt flag.
 #define CDSC_IO_SEMA          0xFFFFFFF6 // Wait (param != 0) or signal (param == 0) high-level I/O semaphore.

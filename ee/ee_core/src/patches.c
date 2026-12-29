@@ -11,9 +11,6 @@
 // libc/newlib
 #include <string.h>
 
-// PS2SDK
-#include <smem.h>
-
 // Neutrino
 #include "ee_debug.h"
 #include "util.h"
@@ -41,7 +38,6 @@ typedef struct
 } patchlist_t;
 
 // Keep patch codes unique!
-#define PATCH_GENERIC_CAPCOM     0xBABECAFE
 #define PATCH_VIRTUA_QUEST       0xDEADBEE3
 #define PATCH_SRW_IMPACT         0x0021E808
 #define PATCH_ZOMBIE_ZONE        0xEEE62525
@@ -53,10 +49,6 @@ typedef struct
 #define PATCH_HARVEST_MOON_AWL   0xFF025421
 
 static const patchlist_t patch_list[] = {
-    {"SLUS_213.17", {PATCH_GENERIC_CAPCOM,   0x00149210, 0x00000000}}, // SFA anthology US
-    {"SLES_540.85", {PATCH_GENERIC_CAPCOM,   0x00148db0, 0x00000000}}, // SFA anthology EUR
-    {"SLPM_664.09", {PATCH_GENERIC_CAPCOM,   0x00149210, 0x00000000}}, // SFZ Generation JP
-    {"SLPM_659.98", {PATCH_GENERIC_CAPCOM,   0x00146fd0, 0x00000000}}, // Vampire: Darkstakers collection JP
     {"SLUS_209.77", {PATCH_VIRTUA_QUEST,     0x00000000, 0x00000000}}, // Virtua Quest
     {"SLPM_656.32", {PATCH_VIRTUA_QUEST,     0x00000000, 0x00000000}}, // Virtua Fighter Cyber Generation: Judgment Six No Yabou
     {"SLUS_204.40", {0x0021bb00, 0x03e00008, 0x27bdff90}},             // Kya: Dark Lineage NTSC U - disable game debug prints
@@ -101,24 +93,6 @@ static const patchlist_t patch_list[] = {
 #define JMP(addr)      (0x08000000 | (0x3ffffff & ((addr) >> 2)))
 #define FNADDR(jal)    (((jal)&0x03ffffff) << 2)
 #define NIBBLE2CHAR(n) ((n) <= 9 ? '0' + (n) : 'a' + (n))
-
-static int (*capcom_lmb)(void *modpack_addr, int mod_index, int mod_argc, char **mod_argv);
-
-static void apply_capcom_protection_patch(void *modpack_addr, int mod_index, int mod_argc, char **mod_argv)
-{
-    u32 iop_addr = _lw((u32)modpack_addr + (mod_index << 3) + 8);
-    u32 opcode = 0x10000025;
-    SyncDCache((void *)opcode, (void *)((unsigned int)&opcode + sizeof(opcode)));
-    smem_write((void *)(iop_addr + 0x270), (void *)&opcode, sizeof(opcode));
-
-    capcom_lmb(modpack_addr, mod_index, mod_argc, mod_argv);
-}
-
-static void generic_capcom_protection_patches(u32 patch_addr)
-{
-    capcom_lmb = (void *)FNADDR(_lw(patch_addr));
-    _sw(JAL((u32)apply_capcom_protection_patch), patch_addr);
-}
 
 extern void SRWI_IncrementCntrlFlag(void);
 
@@ -516,10 +490,6 @@ void apply_patches(const char *path)
     for (p = patch_list; p->game; p++) {
         if (!_strcmp(eec.GameID, p->game)) {
             switch (p->patch.addr) {
-                case PATCH_GENERIC_CAPCOM:
-                    if (file_eq_gameid)
-                        generic_capcom_protection_patches(p->patch.val); // Capcom anti cdvd emulator protection patch
-                    break;
                 case PATCH_SRW_IMPACT:
                     if (file_eq_gameid)
                         SRWI_IMPACT_patches();

@@ -1090,11 +1090,13 @@ int main(int argc, char *argv[])
         if (setup_dvd_iso(sDVDFile, &iso_size, &layer1_lba_start) < 0)
             return -1;
 
-        // Which CDVDMAN version cdvdman_emu stands in for: the one of the
+        // Which CDVDMAN and CDVDFSV neutrino's stand in for: those of the
         // game's IOPRP image at each IOP reboot, else the console's own
-        sys.eecore.cdvd_ver_rom = rom0_cdvdman_version();
-        printf("- rom0 CDVDMAN 0x%x\n", sys.eecore.cdvd_ver_rom);
+        rom0_cdvd_modules(&sys.eecore.cdvd_rom);
+        printf("- rom0 CDVDMAN 0x%x\n", sys.eecore.cdvd_rom.ver);
         sys.eecore.ioprp_count = iso_scan_ioprp(sDVDFile, sys.eecore.ioprp, EEC_IOPRP_MAX);
+        if (set_fakemod != NULL)
+            set_fakemod->cdvd_emu = 1;
     }
 
     /*
@@ -1384,9 +1386,9 @@ int main(int argc, char *argv[])
     if (irxptr_end == NULL)
         return -1;
 
-    // Where cdvdman_emu's version setting is in the IOPRP image: ee_core sets
+    // Where cdvdman_emu's setting of the modules it replaces is in the IOPRP image: ee_core sets
     // it at each IOP reboot
-    sys.eecore.cdvd_ver_offset = 0;
+    sys.eecore.cdvd_offset = 0;
     if (sDVDFile != NULL && set_cdvdman != NULL) {
         struct SModule *mod = modlist_get_by_name(&drv.mod, "cdvdman_emu.irx");
         const irxtab_t *tab = (const irxtab_t *)sys.eecore.ModStorageStart;
@@ -1394,7 +1396,7 @@ int main(int argc, char *argv[])
         uint32_t file = romdir_file_offset(img, "CDVDMAN");
 
         if (mod != NULL && file != 0 && modlist_get_by_udnlname(&drv.mod, "CDVDMAN") == mod)
-            sys.eecore.cdvd_ver_offset = file + ((uint8_t *)&set_cdvdman->cdvd_ver - (uint8_t *)mod->pData);
+            sys.eecore.cdvd_offset = file + ((uint8_t *)&set_cdvdman->cdvd - (uint8_t *)mod->pData);
     }
 
     //

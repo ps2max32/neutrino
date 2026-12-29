@@ -146,7 +146,7 @@ static struct dir_toc_entry *get_toc_entry(int fd, uint32_t toc_lba, int toc_len
 /*
  * The game's IOPRP images: every *.IMG file in the root directory and the
  * directories below it (two levels) that is a ROMDIR image, with the version
- * of the CDVDMAN in it.
+ * and the sizes of the CDVDMAN and CDVDFSV in it.
  */
 #include "ioprp.h"
 #include "../../../common/include/eecore_config.h"
@@ -165,9 +165,31 @@ static int read_sector(int fd, uint32_t lba, void *buf)
     return read(fd, buf, SECTOR_SIZE) == SECTOR_SIZE ? 0 : -EIO;
 }
 
-// The CDVDMAN version in the image at lba, 0 if none; -1: not a ROMDIR image
-static int image_cdvdman_version(int fd, uint32_t lba, uint32_t size)
+// Read the sizes of the module that starts at offset in this file
+static void read_module_size(int fd, int64_t offset, struct cdvd_modules *cdvd, int module)
 {
+    static uint32_t irx[256 / 4];
+    uint32_t ph, info;
+
+    if (lseek64(fd, offset, SEEK_SET) < 0 || read(fd, irx, sizeof(irx)) != sizeof(irx))
+        return;
+    // ELF header: magic, e_phoff; the first program header: type, offset
+    ph = irx[7];
+    if (irx[0] != 0x464C457F || (ph & 3) != 0 || ph > sizeof(irx) - 8 || irx[ph / 4] != 0x70000080) // PT_SCE_IOPMOD
+        return;
+    // .iopmod: name, entry, gp, and the sizes of text, data and bss
+    info = irx[ph / 4 + 1];
+    if ((info & 3) != 0 || info > sizeof(irx) - 24)
+        return;
+    cdvd->size[module].text = irx[info / 4 + 3];
+    cdvd->size[module].data = irx[info / 4 + 4];
+    cdvd->size[module].bss  = irx[info / 4 + 5];
+}
+
+// The CDVDMAN and CDVDFSV in the image at lba, version 0 if none; -1: not a ROMDIR image
+static int image_cdvd_modules(int fd, uint32_t lba, uint32_t size, struct cdvd_modules *cdvd)
+{
+    static const char *const names[CDVD_MODULE_COUNT] = {"CDVDMAN", "CDVDFSV"};
     const struct romdir_entry *romdir = (const struct romdir_entry *)img_buf;
     uint32_t ext_off, ext_size, i;
 
@@ -186,7 +208,14 @@ static int image_cdvdman_version(int fd, uint32_t lba, uint32_t size)
         return -1;
     if (lseek64(fd, (int64_t)lba * SECTOR_SIZE + ext_off, SEEK_SET) < 0 || read(fd, ext_buf, ext_size) != (int)ext_size)
         return -1;
-    return romdir_module_version(romdir, ext_buf, "CDVDMAN");
+    memset(cdvd, 0, sizeof(*cdvd));
+    cdvd->ver = romdir_module_version(romdir, ext_buf, "CDVDMAN");
+    for (i = 0; i < CDVD_MODULE_COUNT; i++) {
+        uint32_t off = romdir_file_offset(romdir, names[i]);
+        if (off != 0)
+            read_module_size(fd, (int64_t)lba * SECTOR_SIZE + off, cdvd, i);
+    }
+    return 0;
 }
 
 static int scan_dir(int fd, uint32_t lba, uint32_t size, int depth, char *path, int plen, struct eec_ioprp *tab, int max, int count)
@@ -222,11 +251,9 @@ static int scan_dir(int fd, uint32_t lba, uint32_t size, int depth, char *path, 
                     // scan_buf[depth] is still this directory's sector
                 }
             } else if (len > 4 && strncasecmp(&path[plen + 1 + len - 4], ".IMG", 4) == 0 && e->fileSize < IOPRP_MAX_SIZE) {
-                int ver = image_cdvdman_version(fd, e->fileLBA, e->fileSize);
-                if (ver >= 0) {
-                    printf("- IOPRP %s: CDVDMAN 0x%x\n", path, ver);
+                if (image_cdvd_modules(fd, e->fileLBA, e->fileSize, &tab[count].cdvd) == 0) {
+                    printf("- IOPRP %s: CDVDMAN 0x%x\n", path, tab[count].cdvd.ver);
                     tab[count].hash = eec_path_hash(path, 128);
-                    tab[count].cdvd_ver = ver;
                     tab[count].pad = 0;
                     count++;
                 }
@@ -259,8 +286,8 @@ int iso_scan_ioprp(const char *iso_path, struct eec_ioprp *tab, int max)
 }
 
 /*
- * The version of the console's own CDVDMAN: rom0's ROMDIR and EXTINFO, which
- * are files of rom0 as ROMVER is
+ * The console's own CDVDMAN and CDVDFSV: the version from rom0's ROMDIR and
+ * EXTINFO, which are files of rom0 as ROMVER is, and the sizes from the modules
  */
 static uint8_t rom_dir[4096] __attribute__((aligned(16)));
 
@@ -275,12 +302,21 @@ static int read_file(const char *name, void *buf, int max)
     return n;
 }
 
-uint16_t rom0_cdvdman_version(void)
+void rom0_cdvd_modules(struct cdvd_modules *cdvd)
 {
-    int n = read_file("rom0:ROMDIR", rom_dir, sizeof(rom_dir) - 16);
+    static const char *const names[CDVD_MODULE_COUNT] = {"rom0:CDVDMAN", "rom0:CDVDFSV"};
+    int i, fd, n = read_file("rom0:ROMDIR", rom_dir, sizeof(rom_dir) - 16);
 
+    memset(cdvd, 0, sizeof(*cdvd));
     if (n <= 0 || read_file("rom0:EXTINFO", ext_buf, sizeof(ext_buf)) <= 0)
-        return 0;
+        return;
     memset(&rom_dir[n], 0, 16); // the end entry, if the file stops before it
-    return romdir_module_version((const struct romdir_entry *)rom_dir, ext_buf, "CDVDMAN");
+    cdvd->ver = romdir_module_version((const struct romdir_entry *)rom_dir, ext_buf, "CDVDMAN");
+    for (i = 0; i < CDVD_MODULE_COUNT; i++) {
+        fd = open(names[i], O_RDONLY);
+        if (fd < 0)
+            continue;
+        read_module_size(fd, 0, cdvd, i);
+        close(fd);
+    }
 }

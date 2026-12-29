@@ -620,6 +620,10 @@ int sceCdSC(int code, int *param)
             cdvdman_shutdown_io();
             result = 1;
             break;
+        case CDSC_NEUTRINO_MODULES:
+            *param = (int)&cdvdman_settings.cdvd;
+            result = 1;
+            break;
         case CDSC_GET_INTRFLAG:
             result = cdvdman_stat.intr_ef;
             break;
@@ -635,7 +639,7 @@ int sceCdSC(int code, int *param)
             break;
         case CDSC_GET_VERSION:
             // Of the CDVDMAN neutrino replaces. CDVDFSV also selects its behaviour by it
-            result = cdvdman_settings.cdvd_ver ? cdvdman_settings.cdvd_ver : CDVDMAN_MODULE_VERSION;
+            result = cdvdman_settings.cdvd.ver ? cdvdman_settings.cdvd.ver : CDVDMAN_MODULE_VERSION;
             break;
         case CDSC_GET_DEBUG_STATUS:
             *param = (int)&cdvdman_debug_print_flag;

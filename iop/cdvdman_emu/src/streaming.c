@@ -666,7 +666,7 @@ void stm_module_init(void)
 {
     iop_event_t event;
     iop_thread_t thread;
-    u16 v = cdvdman_settings.cdvd_ver;
+    u16 v = cdvdman_settings.cdvd.ver;
 
     // The version profile, by CDVDMAN's module version: 0x020d = IOPRP 2.02,
     // 0x0216 = 2.34, 0x021d = 2.55, 0x0220 = 2.60 (lab/CDVDMAN.md). Unknown: as 2.55

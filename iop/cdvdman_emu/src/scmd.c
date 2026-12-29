@@ -149,7 +149,7 @@ int sceCdBreak_internal(enum ECallSource source)
         return running;
 
     cdvdman_stat.status = SCECdStatPause;
-    if (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x020a)
+    if (cdvdman_settings.cdvd.ver == 0 || cdvdman_settings.cdvd.ver >= 0x020a)
         cdvdman_stat.err = SCECdErABRT;
 
     (void)source;

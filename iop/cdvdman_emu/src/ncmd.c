@@ -22,7 +22,7 @@ int sceCdSync(int mode)
 #endif
 
     // Only the polling modes see a stream: waiting for one would never end
-    if (mode == 17 && cdvdman_settings.cdvd_ver != 0 && cdvdman_settings.cdvd_ver < 0x020b)
+    if (mode == 17 && cdvdman_settings.cdvd.ver != 0 && cdvdman_settings.cdvd.ver < 0x020b)
         mode = 16; // up to IOPRP 1.60 only mode 1 polls
     if ((mode == 1 && stm_drive_busy()) || (mode == 17 && stm_running()))
         return 1; // Not completed
@@ -347,7 +347,7 @@ int sceCdDiskReady(int mode)
 
     // Since IOPRP 1.65 mode 8 returns the drive's status register: busy (0x80)
     // or ready (0x40), and bits that depend on the drive
-    if (mode == 8 && (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x020b))
+    if (mode == 8 && (cdvdman_settings.cdvd.ver == 0 || cdvdman_settings.cdvd.ver >= 0x020b))
         return (CDVDreg_READY & 0x3f) | (sync_flag_locked ? 0x80 : 0x40);
 
     if (!cdvdman_cdinited)
