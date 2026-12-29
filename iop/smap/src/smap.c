@@ -637,3 +637,41 @@ int SMAPGetMACAddress(uint8_t *buffer)
 
     return 0;
 }
+
+void smap_get_link_status(uint8_t *link_status, uint8_t *link_mode)
+{
+    if (link_status != NULL)
+        *link_status = SmapDriverData.LinkStatus;
+    if (link_mode != NULL)
+        *link_mode = SmapDriverData.LinkMode;
+}
+
+void smap_set_multicast_hash(const uint32_t hash[4])
+{
+    volatile u8 *emac3_regbase = SmapDriverData.emac3_regbase;
+    int OldState;
+
+    if (hash == NULL)
+        return;
+
+    CpuSuspendIntr(&OldState);
+    SMAP_EMAC3_SET32(SMAP_R_EMAC3_GROUP_HASH1, hash[0]);
+    SMAP_EMAC3_SET32(SMAP_R_EMAC3_GROUP_HASH2, hash[1]);
+    SMAP_EMAC3_SET32(SMAP_R_EMAC3_GROUP_HASH3, hash[2]);
+    SMAP_EMAC3_SET32(SMAP_R_EMAC3_GROUP_HASH4, hash[3]);
+    CpuResumeIntr(OldState);
+}
+
+void smap_set_rx_mode(uint32_t rx_mode_flags)
+{
+    volatile u8 *emac3_regbase = SmapDriverData.emac3_regbase;
+    u32 safe_flags;
+    int OldState;
+
+    safe_flags = SMAP_E3_RX_STRIP_PAD | SMAP_E3_RX_STRIP_FCS | SMAP_E3_RX_INDIVID_ADDR | SMAP_E3_RX_BCAST;
+    safe_flags |= (rx_mode_flags & (SMAP_E3_RX_PROMISC | SMAP_E3_RX_MCAST | SMAP_E3_RX_BCAST));
+
+    CpuSuspendIntr(&OldState);
+    SMAP_EMAC3_SET32(SMAP_R_EMAC3_RxMODE, safe_flags);
+    CpuResumeIntr(OldState);
+}

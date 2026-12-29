@@ -105,6 +105,8 @@ Options:
                     when neutrino uses the DEV9 itself (ata, udpbd, udpfs, smb, nfs, -log=udp):
                     - hide  (game sees no network adapter and no HDD) (default)
                     - share (game may use the part neutrino does not use)
+                    - online (as share, and the game may use the network adapter
+                      together with neutrino, experimental)
                     Default: share with an emulated HDD (-ata0/-ata1) and for
                     the games in compat.toml that use the HDD or network
 
@@ -326,6 +328,22 @@ make release                  # releases/neutrino_<version>.7z: neutrino.elf, co
 `neutrino.elf` is packed: `ee/packer` compresses the loader with LZMA, and a small stub unpacks it when it starts (`neutrino_unpacked.elf` is the loader itself).
 
 The CI (`.github/workflows/ps2.yml`) builds with the LLVM and maxsdk commits that `ps2max.deps` names, and keeps the release package of every push as an artifact.
+
+## Online play (experimental)
+
+With `-dev9=online` a game can use the network adapter for its own online play while neutrino uses it too. The game's network driver is replaced by one that shares neutrino's `smap.irx`: `smap_inet.irx`, or `smap_eenet.irx` for games using EENET. Only some games have been tested, and only with UDPFS. UDPBD, SMB and NFS use the same network modules, but are untested.
+
+1. Set the PS2's IP address for neutrino in the config of the `-bsd` driver, as without online play.
+2. Start the game with `-dev9=online`:
+   ```sh
+   neutrino.elf -bsd=udpfs -dev9=online -dvd=udpfs:path/to/filename.iso
+   ```
+3. In the game's own network settings, use a different IP address from the one in step 1.
+
+To enable it for one game only, add `dev9 = "online"` to the game in `config/compat.toml`. For all games, set `default_dev9 = "online"` in `config/system.toml`.
+
+Known limitations:
+- Disc reads and the game's traffic share the network adapter and the IOP, so heavy reads can slow both down.
 
 ## Third-Party Loaders
 The following third-party projects use neutrino:

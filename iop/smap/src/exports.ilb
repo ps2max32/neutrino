@@ -8,3 +8,11 @@ E 004 SMAPGetMACAddress
 E 005 smap_transmit
 E 006 smap_register_rx_callback
 E 007 smap_fifo_read
+E 008 smap_register_game_rx_callback
+E 009 smap_set_host_ip
+E 010 smap_get_link_status
+E 011 smap_set_multicast_hash
+E 012 smap_set_rx_mode
+E 013 smap_claim_game_rx_callback
+E 014 smap_release_game_rx_callback
+E 015 smap_reserve_host_udp_port

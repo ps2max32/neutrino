@@ -234,6 +234,25 @@ static int Hook_LoadModuleBuffer(void *ptr)
 }
 
 //--------------------------------------------------------------
+// Capcom's LOADHIGH.IRX loads modules with this, then starts them with StartModule
+static int (*org_LoadModuleWithOption)(const char *modpath, const LMWOoption *option);
+static int Hook_LoadModuleWithOption(const char *modpath, const LMWOoption *option)
+{
+    struct FakeModule *mod;
+
+    M_DEBUG("%s(%s, ...)\n", __FUNCTION__, modpath);
+
+    mod = checkFakemodByFile(modpath, fmd.fake);
+    if (mod != NULL) {
+        int rv = (mod->returnLoad == 0) ? mod->id : mod->returnLoad;
+        M_DEBUG("- FAKING! id=0x%x, rv=%d(0x%x)\n", mod->id, rv, rv);
+        return rv;
+    }
+
+    return org_LoadModuleWithOption(modpath, option);
+}
+
+//--------------------------------------------------------------
 static int Hook_StopModule(int id, int arg_len, char *args, int *modres)
 {
     struct FakeModule *mod;
@@ -388,6 +407,7 @@ int _start(int argc, char **argv)
     // check modload version
     if (lib_modload->version > 0x102) {
         org_ReferModuleStatus  = ioplib_hookExportEntry(lib_modload, 17, Hook_ReferModuleStatus);
+        org_LoadModuleWithOption = ioplib_hookExportEntry(lib_modload, 19, Hook_LoadModuleWithOption);
         org_StopModule         = ioplib_hookExportEntry(lib_modload, 20, Hook_StopModule);
         org_UnloadModule       = ioplib_hookExportEntry(lib_modload, 21, Hook_UnloadModule);
         org_SearchModuleByName = ioplib_hookExportEntry(lib_modload, 22, Hook_SearchModuleByName);

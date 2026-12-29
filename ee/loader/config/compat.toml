@@ -41,6 +41,8 @@ cdvdman.fs_sectors = 8
 # DEV9 (network adapter and internal HDD), per game only:
 # - "share": the game may use the part neutrino does not use itself
 #   (see -dev9). For games that use the HDD or network and work with it.
+# - "online": as share, and the game may use the network adapter together
+#   with neutrino. For games that work with it online.
 #"SLUS_XXX.XX" = {name = "...", dev9 = "share"}
 
 # EECORE: cheat codes (PS2RD format)
