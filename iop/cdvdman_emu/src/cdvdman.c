@@ -55,6 +55,10 @@ int sceCdInit(int init_mode)
     M_DEBUG("%s(%d)\n", __FUNCTION__, init_mode);
 
     cdvdman_init();
+
+    // End CDVDFSV's wait for the power-off interrupt (lab/CDVDFSV.md)
+    SetEventFlag(cdvdman_stat.intr_ef, CDVDEF_FSV_S596);
+
     return 1;
 }
 

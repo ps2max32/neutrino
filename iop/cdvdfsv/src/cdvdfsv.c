@@ -245,8 +245,8 @@ static void cdvdfsv_rpc0_th(void *args)
 
     // A game binds to these to find out if they exist. An extra server is not
     // harmless: libcdvd's sceCdPOffCallback calls 0x80000596, which returns only
-    // at power-off. A second call queued behind it (Top Gear Daredevil does that)
-    // makes the SIFCMD of old ROMs link the server to itself, and the next bind
+    // at power-off or sceCdInit. A second call queued behind it (Top Gear Daredevil
+    // does that) makes the SIFCMD of old ROMs link the server to itself, and the next bind
     // to a server that does not exist then never ends.
     if (FSV_HAS_S596)
         sceSifRegisterRpc(&S596_rpcSD, 0x80000596, &cbrpc_S596, S596_rpcbuf, NULL, NULL, &rpc0_DQ);

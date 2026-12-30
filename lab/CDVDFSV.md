@@ -511,11 +511,13 @@ What an EE program can see of CDVDFSV, apart from the calls themselves. Measured
 
 - CDVDMAN and CDVDFSV of one IOPRP always have the same module version. CDVDFSV asks CDVDMAN for
   its version with `sceCdSC(-9)`; CDVDMAN has that code since 0x20b.
-- **0x80000596** (function 1 waits for the power-off interrupt, then returns 1) and **0x8000059c**
+- **0x80000596** (function 1 waits for the power-off interrupt or a `sceCdInit`, then returns 1) and **0x8000059c**
   (`sceCdDiskReady`, see below) are the only server of CDVDFSV's third thread, its init thread. The versions
   that have neither have two RPC threads.
 - A game finds out by binding. libcdvd's `sceCdPOffCallback` tries to bind to 0x80000596 a number of
-  times and gives up if it is not there. If it is, the call returns only at power-off.
+  times and gives up if it is not there. If it is, the call returns at power-off, or when
+  `sceCdInit` is called: in every version with this server, `sceCdInit` (any mode) sets the event flag
+  the call waits for.
 
 Both are visible to games:
 
@@ -525,6 +527,10 @@ Both are visible to games:
   uses one field (+0x38 of the server data) both for its list of servers and for the queue of
   requests, so the server is then linked to itself, and the next bind to a server that does not exist
   searches for ever, in the SIF interrupt.
+- Densha de Go! 3 Tsuukin-hen (SLPM-62049, IOPRP 2.10) has a power-off callback when it calls
+  `sceCdInit(SCECdEXIT)` to go back to its menu. The call to 0x80000596 has to return then: libcdvd's
+  callback thread calls the server again and sleeps. Otherwise that thread waits for a semaphore
+  `sceCdInit` has just deleted, in an endless loop, and the game hangs on a black screen.
 - Baskelian (SLPS-20266) does not start when `sceCdInit` gives a version that is not the IOPRP's.
 
 ### sceCdDiskReady
