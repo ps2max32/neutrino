@@ -269,8 +269,9 @@ static void worker(void *arg)
     uint8_t link,mode; int pending,s,moved,alarm=0,quiet=1,shared=0; (void)arg;
     if(d_wait((int)desc.kind,terminated)<0 || terminating) goto done;
     ep.iop_buffer=(uint32_t)(uintptr_t)&ee_tx;
-    if(d_register(&desc,&ep,0)<0 || terminating) goto done;
-    registered=1;
+    if(d_register(&desc,&ep,0)<0) goto done;
+    registered=1; /* before the check: a stop during the registration has to unregister too */
+    if(terminating) goto done;
     d_bind(&client,(int)ep.ee_state_rpc,0); if(!client.server) goto done;
     memset(state_buffer,0,sizeof(state_buffer));
     d_call(&client,0,0,state_buffer,4,state_buffer,0,0,0);
