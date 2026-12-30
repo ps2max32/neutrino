@@ -30,6 +30,9 @@ struct fakemod_data
     // Magic number to find
     uint32_t magic;
 
+    // neutrino's CDVDMAN and CDVDFSV are loaded: report them as Sony's
+    uint32_t cdvd_emu;
+
     // Max 10 fake modules
     struct FakeModule fake[MODULE_SETTINGS_MAX_FAKE_COUNT];
 

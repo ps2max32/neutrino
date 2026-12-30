@@ -3,6 +3,7 @@
 
 #include <tamtypes.h>
 #include "module_config.h"
+#include "cdvd_modules.h"
 
 // flags
 #define CDVDMAN_COMPAT_FAST_READ     (1<<0) // ~MODE_1
@@ -29,10 +30,8 @@ struct cdvdman_settings_common
         u64 disk_id_int; // 8 bytes, but that's ok for compare reasons
     };
 
-    // The module version of the CDVDMAN neutrino replaces (0x0214 is IOPRP 2.24's,
-    // lab/CDVDMAN.md); 0 = not known. Selects the behaviour that differs per
-    // version (lab/STREAMING.md). ee_core sets it at each IOP reboot.
-    u16 cdvd_ver;
+    // The modules neutrino replaces. ee_core sets this at each IOP reboot.
+    struct cdvd_modules cdvd;
 } __attribute__((packed));
 
 #endif

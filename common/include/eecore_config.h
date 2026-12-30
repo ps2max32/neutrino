@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "module_config.h"
+#include "cdvd_modules.h"
 
 // Pointer to IRX module in hidden EE RAM area
 typedef struct
@@ -53,14 +54,14 @@ enum EECORE_GSM_COMP_MODE
 // Interface to loader
 #define EEC_MOD_CHECKSUM_COUNT 32
 
-// The game's IOPRP images (found on the disc by the loader) and the version of
-// the CDVDMAN in each, which neutrino's cdvdman_emu replaces: an IOP reboot with
-// one of them tells cdvdman_emu which version to behave as (lab/STREAMING.md)
+// The game's IOPRP images (found on the disc by the loader) and the CDVDMAN and
+// CDVDFSV in each, which neutrino replaces: an IOP reboot with one of them tells
+// cdvdman_emu which modules it stands in for
 #define EEC_IOPRP_MAX 32
 struct eec_ioprp
 {
-    uint32_t hash;     // eec_path_hash() of its path on the disc
-    uint16_t cdvd_ver; // its CDVDMAN's module version (0x0214 = 2.24's), 0 = none in it
+    uint32_t hash;            // eec_path_hash() of its path on the disc
+    struct cdvd_modules cdvd; // ver 0 = no CDVDMAN in it
     uint16_t pad;
 };
 
@@ -110,10 +111,10 @@ struct ee_core_data
     void *ModStorageStart;
     void *ModStorageEnd;
 
-    // cdvdman_emu's version setting: its place in the IOPRP image (module 0),
-    // 0 = none; the version of the console's own CDVDMAN (rom0); the game's images
-    uint32_t cdvd_ver_offset;
-    uint16_t cdvd_ver_rom;
+    // cdvdman_emu's setting of the modules it replaces: its place in the IOPRP
+    // image (module 0), 0 = none; the console's own (rom0); the game's images
+    uint32_t cdvd_offset;
+    struct cdvd_modules cdvd_rom;
     uint16_t ioprp_count;
     struct eec_ioprp ioprp[EEC_IOPRP_MAX];
     // Checksums for modules at: 0x95000 - 0xb5000 = 128KiB

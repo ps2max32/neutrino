@@ -323,7 +323,7 @@ static void cdvdman_ncmd_exec(const cdvdman_read_t *req)
     if (break_req && req->cmd == SCECdFuncSeek) {
         drive_broken_at(req->lba);
         reason = SCECdFuncBreak;
-        if (cdvdman_settings.cdvd_ver == 0 || cdvdman_settings.cdvd_ver >= 0x0223)
+        if (cdvdman_settings.cdvd.ver == 0 || cdvdman_settings.cdvd.ver >= 0x0223)
             cdvdman_stat.err = SCECdErABRT;
     }
     break_req = 0;

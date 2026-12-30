@@ -51,6 +51,17 @@ Notes on export count: "62 (0-61)" means exports 0 through 61 (62 total). Export
 
 ---
 
+## Module sizes seen by games
+
+`ReferModuleStatus` returns 0 and reports a module's version and the sizes of its text, data and
+bss. Two Capcom collections (Street Fighter Alpha Anthology, IOPRP 3.10, and Vampire: Darkstalkers
+Collection, IOPRP 3.00) call it for `cdvd_driver` (CDVDMAN) and `cdvd_ee_driver` (CDVDFSV), and stop
+if it does not return 0 or if a size differs from the one in the game's own IOPRP image.
+
+The module version does not identify the sizes: some discs have two images whose CDVDMANs have the
+same version but different sizes. So neutrino takes the sizes from the image the IOP is rebooted
+with (rom0's if there is none), and fakemod reports them.
+
 ## Variant Groups
 
 The following files contain byte-identical or structurally identical binaries (same version, same sizes, same imports, same export table layout):
