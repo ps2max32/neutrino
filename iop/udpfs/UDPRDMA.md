@@ -150,6 +150,10 @@ retransmits of a request without an ACK), it discovers the server again before i
 and starts again at sequence number 0. A server that receives a packet with sequence number 0 it
 did not expect takes it as a reconnect and starts at 0 too.
 
+The server also starts at 0 on a DISCOVERY from the connected client. DISCOVERY is a broadcast, so one
+from another client leaves the connection alone; that client takes over with its first data packet
+(sequence number 0).
+
 ## Reliable Data Transfer
 
 ### Go-Back-N ARQ

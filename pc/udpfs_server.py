@@ -333,7 +333,8 @@ class UdpfsServer:
         self.dsock.setblocking(False)
         
         # Protocol state
-        self.peer_addr: Optional[Tuple[str, int]] = None
+        self.peer_addr: Optional[Tuple[str, int]] = None  # Last DISCOVERY sender
+        self.data_peer: Optional[Tuple[str, int]] = None  # Connected client: last accepted DATA sender
         self.tx_seq_nr = 0
         self.tx_seq_nr_acked = 0  # Last ACKed seq (for send window)
         self.rx_seq_nr_expected = 0
@@ -649,6 +650,14 @@ class UdpfsServer:
 
     # --- UDPRDMA packet handling ---
 
+    def _reset_sequence(self):
+        """Start a new connection: both sides start at sequence number 0"""
+        self.tx_seq_nr = 0
+        self.tx_seq_nr_acked = 0
+        self.tx_start_seq = 0
+        self.tx_buffer = []
+        self.rx_seq_nr_expected = 0
+
     def _handle_discovery(self, data: bytes, addr: Tuple[str, int]):
         """Handle DISCOVERY packet"""
         if len(data) < 6:
@@ -666,6 +675,10 @@ class UdpfsServer:
         self.stats['discovery'] += 1
 
         self.peer_addr = addr
+        # DISCOVERY is a broadcast: one from another client must not disturb the
+        # connected client. That client takes over with its first DATA packet.
+        if self.data_peer is None or addr == self.data_peer:
+            self._reset_sequence()
         self._print_event(f"[{addr[0]}:{addr[1]}] DISCOVERY -> INFORM")
         self._send_inform(addr)
 
@@ -683,6 +696,11 @@ class UdpfsServer:
         hdr_size = data_hdr.hdr_word_count * 4
         payload_size = hdr_size + data_hdr.data_byte_count
         actual_payload = payload[:payload_size] if payload_size > 0 else b''
+
+        # First packet of another client: a new connection, not a duplicate of
+        # the previous client's packet 0
+        if payload_size > 0 and hdr.seq_nr == 0 and addr != self.data_peer:
+            self._reset_sequence()
 
         # Process piggybacked ACK from any packet with ACK flag
         if data_hdr.flags & DataFlags.ACK:
@@ -721,17 +739,14 @@ class UdpfsServer:
                 # Assume the peer is reestablishing the connection, reset the connection state
                 if self.verbose:
                     self._print_event(f"  Received seq={hdr.seq_nr}, assuming the peer was reset")
-                self.tx_seq_nr = 0
-                self.tx_buffer = ()
-                self.tx_start_seq = 0
-                self.tx_seq_nr_acked = 0
-                self.rx_seq_nr_expected = 0
+                self._reset_sequence()
             else:
                 if self.verbose:
                     self._print_event(f"  WARNING: Expected seq={self.rx_seq_nr_expected}, got {hdr.seq_nr}")
                 self._send_ack(addr, is_ack=False)
                 return
 
+        self.data_peer = addr
         self.rx_seq_nr_expected = (self.rx_seq_nr_expected + 1) & 0xFFF
 
         # Immediate ACK - lets PS2's udprdma_send() return quickly,
