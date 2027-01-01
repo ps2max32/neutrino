@@ -1032,8 +1032,6 @@ class UdpfsServer:
                 self._complete_bwrite(addr)
             else:
                 self._complete_write(addr)
-        else:
-            self._send_ack(addr, is_ack=True)
 
     def _complete_write(self, addr: Tuple[str, int]):
         """Complete a file write operation"""
