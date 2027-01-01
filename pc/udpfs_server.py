@@ -305,7 +305,8 @@ class UdpfsServer:
                  sector_size: int = 512,
                  read_only: bool = False, verbose: bool = False,
                  enable_compression: bool = False,
-                 compression_cache_size: int = 32):
+                 compression_cache_size: int = 32,
+                 single_port: bool = False):
         self.root_dir = os.path.realpath(root_dir) if root_dir else None
         self.port = port
         self.bind_ip = bind_ip
@@ -327,10 +328,13 @@ class UdpfsServer:
         self.sock.setblocking(False)
 
         # Data socket
-        self.dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.dsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.dsock.bind((bind_ip, 0))
-        self.dsock.setblocking(False)
+        if single_port:
+            self.dsock = self.sock
+        else:
+            self.dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.dsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.dsock.bind((bind_ip, 0))
+            self.dsock.setblocking(False)
         
         # Protocol state
         self.peer_addr: Optional[Tuple[str, int]] = None  # Last DISCOVERY sender
@@ -423,9 +427,19 @@ class UdpfsServer:
         print()
         while True:
             try:
-                r, _, _ = select.select([self.sock, self.dsock], [], [])
+                socks = [self.sock] if self.dsock is self.sock else [self.sock, self.dsock]
+                r, _, _ = select.select(socks, [], [])
                 for ready in r:
-                    if ready is self.sock:
+                    if ready is self.sock and self.dsock is self.sock:
+                        try:
+                            data, addr = self.sock.recvfrom(2048)
+                            if len(data) >= 2 and (data[0] & 0x0F) == PacketType.DISCOVERY:
+                                self._handle_discovery(data, addr)
+                            else:
+                                self._handle_data(data, addr)
+                        except BlockingIOError:
+                            pass
+                    elif ready is self.sock:
                         try:
                             data, addr = self.sock.recvfrom(2048)
                             self._handle_discovery(data, addr)
@@ -1801,6 +1815,11 @@ def main():
         help='IP address to bind/listen on (default: all interfaces)'
     )
     parser.add_argument(
+        '--single-port',
+        action='store_true',
+        help='Use discovery port for data/INFORM too (needed behind PCSX2 Sockets NAT)'
+    )
+    parser.add_argument(
         '--sector-size', '-s',
         type=int,
         default=512,
@@ -1859,7 +1878,8 @@ def main():
         read_only=args.read_only,
         verbose=args.verbose,
         enable_compression=args.enable_compression,
-        compression_cache_size=args.compression_cache_size
+        compression_cache_size=args.compression_cache_size,
+        single_port=args.single_port
     )
     server.run()
 
