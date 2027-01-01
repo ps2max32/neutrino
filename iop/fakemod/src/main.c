@@ -101,6 +101,21 @@ static struct FakeModule *checkFakemodByName(const char *modname, struct FakeMod
 }
 
 //--------------------------------------------------------------
+// What loading a fake module returns: an id or an error
+static int fake_load(const struct FakeModule *mod)
+{
+    if (mod->returnLoad != 0)
+        return mod->returnLoad;
+
+    // Once the game has unloaded neutrino's module it stays away: SCE's does
+    // not work with neutrino's CDVDMAN
+    if ((mod->prop & FAKE_PROP_UNLOAD) && org_SearchModuleByName != NULL && org_SearchModuleByName(mod->name) < 0)
+        return -203; // KE_NOFILE
+
+    return mod->id;
+}
+
+//--------------------------------------------------------------
 static struct FakeModule *checkFakemodById(int id, struct FakeModule *fakemod_list)
 {
     // check if module is in the list
@@ -150,17 +165,11 @@ static int Hook_LoadStartModule(char *modpath, int arg_len, char *args, int *mod
 
     mod = checkFakemodByFile(modpath, fmd.fake);
     if (mod != NULL) {
-        int rv;
+        int rv = fake_load(mod);
 
-        if (mod->returnLoad == 0) {
-            // Fake module succesfully started
+        // Fake module succesfully started
+        if (rv > 0)
             *modres = mod->returnStart;
-            rv = mod->id;
-        }
-        else {
-            // Fake module load error
-            rv = mod->returnLoad;
-        }
 
         M_DEBUG("- FAKING! id=0x%x, rv=%d(0x%x), modres=%d\n", mod->id, rv, rv, *modres);
         return rv;
@@ -181,17 +190,13 @@ static int Hook_StartModule(int id, char *modname, int arg_len, char *args, int 
 
     mod = checkFakemodById(id, fmd.fake);
     if (mod != NULL) {
-        int rv;
+        int rv = fake_load(mod);
 
-        if (mod->returnLoad == 0) {
-            // Fake module succesfully started
+        // Fake module succesfully started
+        if (rv > 0)
             *modres = mod->returnStart;
-            rv = mod->id;
-        }
-        else {
-            // Fake cannot start a module that is not loaded
-            rv = -202; // KE_UNKNOWN_MODULE
-        }
+        else
+            rv = -202; // KE_UNKNOWN_MODULE: it is not loaded
 
         M_DEBUG("- FAKING! id=0x%x, rv=%d(0x%x), modres=%d\n", mod->id, rv, rv, *modres);
         return rv;
@@ -215,16 +220,7 @@ static int Hook_LoadModuleBuffer(void *ptr)
 
     mod = checkFakemodByName(modname, fmd.fake);
     if (mod != NULL) {
-        int rv;
-
-        if (mod->returnLoad == 0) {
-            // Fake module succesfully started
-            rv = mod->id;
-        }
-        else {
-            // Fake module load error
-            rv = mod->returnLoad;
-        }
+        int rv = fake_load(mod);
 
         M_DEBUG("- FAKING! id=0x%x, rv=%d(0x%x)\n", mod->id, rv, rv);
         return rv;
@@ -244,7 +240,7 @@ static int Hook_LoadModuleWithOption(const char *modpath, const LMWOoption *opti
 
     mod = checkFakemodByFile(modpath, fmd.fake);
     if (mod != NULL) {
-        int rv = (mod->returnLoad == 0) ? mod->id : mod->returnLoad;
+        int rv = fake_load(mod);
         M_DEBUG("- FAKING! id=0x%x, rv=%d(0x%x)\n", mod->id, rv, rv);
         return rv;
     }
@@ -261,13 +257,10 @@ static int Hook_StopModule(int id, int arg_len, char *args, int *modres)
     print_args(arg_len, args);
 
     mod = checkFakemodById(id, fmd.fake);
-    if (mod != NULL) {
+    if (mod != NULL && (mod->prop & FAKE_PROP_UNLOAD) == 0) {
         M_DEBUG("- FAKING! id=0x%x\n", mod->id);
 
-        if ((mod->prop & FAKE_PROP_UNLOAD) == 0)
-            *modres = MODULE_NO_RESIDENT_END;
-        else
-            org_StopModule(org_SearchModuleByName(mod->name), arg_len, args, modres);
+        *modres = MODULE_NO_RESIDENT_END;
 
         return mod->id;
     }
@@ -283,11 +276,8 @@ static int Hook_UnloadModule(int id)
     M_DEBUG("%s(0x%x)\n", __FUNCTION__, id);
 
     mod = checkFakemodById(id, fmd.fake);
-    if (mod != NULL) {
+    if (mod != NULL && (mod->prop & FAKE_PROP_UNLOAD) == 0) {
         M_DEBUG("- FAKING! id=0x%x\n", mod->id);
-
-        if ((mod->prop & FAKE_PROP_UNLOAD) != 0)
-            org_UnloadModule(org_SearchModuleByName(mod->name));
 
         return mod->id;
     }
@@ -303,7 +293,7 @@ static int Hook_SearchModuleByName(char *modname)
     M_DEBUG("%s(%s)\n", __FUNCTION__, modname);
 
     mod = checkFakemodByName(modname, fmd.fake);
-    if (mod != NULL) {
+    if (mod != NULL && (mod->prop & FAKE_PROP_UNLOAD) == 0) {
         int rv = mod->id;
         if (mod->returnLoad != 0 || mod->returnStart == MODULE_NO_RESIDENT_END)
             rv = -202; // KE_UNKNOWN_MODULE
@@ -322,7 +312,7 @@ static int Hook_ReferModuleStatus(int id, ModuleStatus *status)
     //M_DEBUG("%s(0x%x, ...)\n", __FUNCTION__, id);
 
     mod = checkFakemodById(id, fmd.fake);
-    if (mod != NULL && mod->returnLoad == 0) {
+    if (mod != NULL && (mod->prop & FAKE_PROP_UNLOAD) == 0 && mod->returnLoad == 0) {
         //M_DEBUG("- FAKING! id=0x%x\n", mod->id);
         memset(status, 0, sizeof(ModuleStatus));
         strcpy(status->name, mod->name);

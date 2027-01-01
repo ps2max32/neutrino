@@ -21,7 +21,7 @@ struct FakeModule
     uint16_t fill;
 } __attribute__((packed, aligned(4)));
 // Fake module properties
-#define FAKE_PROP_UNLOAD  (1<<1) /// 'fake' module can be unloaded (note that re-loading is not possible!)
+#define FAKE_PROP_UNLOAD  (1<<1) // neutrino has this module itself: only loading it again is faked, the game can unload it
 
 #define MODULE_SETTINGS_MAX_DATA_SIZE 256
 #define MODULE_SETTINGS_MAX_FAKE_COUNT 10

@@ -79,3 +79,8 @@ void cdvdfsv_register_searchfile_rpc(SifRpcDataQueue_t *rpc_DQ)
 {
     sceSifRegisterRpc(&cdsearchfile_rpcSD, 0x80000597, &cbrpc_cdsearchfile, cdsearchfile_rpcbuf, NULL, NULL, rpc_DQ);
 }
+
+void cdvdfsv_remove_searchfile_rpc(SifRpcDataQueue_t *rpc_DQ)
+{
+    sceSifRemoveRpc(&cdsearchfile_rpcSD, rpc_DQ);
+}

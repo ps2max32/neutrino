@@ -533,6 +533,25 @@ Both are visible to games:
   `sceCdInit` has just deleted, in an endless loop, and the game hangs on a black screen.
 - Baskelian (SLPS-20266) does not start when `sceCdInit` gives a version that is not the IOPRP's.
 
+### Unloading CDVDFSV
+
+A game can stop and unload CDVDFSV to get its memory back, when it only reads from the IOP. Jak X does
+that, and loads its own driver in the same place. Measured on the real modules with MODLOAD's
+functions, called from an IOP module:
+
+| IOPRP | MODLOAD | `StopModule` | Load CDVDFSV.IRX while it is there |
+|---|---|---|---|
+| ROM, 1.40 - 2.24 | 1.1 | does not exist | NO_RESIDENT_END (1) |
+| 2.30 | 1.3 | -211, it is not removable | NO_RESIDENT_END |
+| 2.34 - 3.10 | 1.5 - 1.7 | works, `UnloadModule` too | NO_RESIDENT_END |
+
+(2.60, 2.70, 2.71 and 3.10 not measured.) `StopModule` is refused while the EE waits for an S- or
+N-command. The unload gives back 41 - 43 KiB with IOPRP 2.80 and 3.00, and 82 - 83 KiB with 2.34 - 2.55:
+the module with its buffer, and the stacks of its threads. neutrino's gives back 36 - 38 KiB.
+
+With neutrino, CDVDFSV can not be loaded again after that: SCE's module needs SCE's CDVDMAN.
+The power button is handled in cdvdman_emu, so it also works after the unload.
+
 ### sceCdDiskReady
 
 Up to libcdvd 2.5 the EE library sends it to 0x8000059a, libcdvd 2.6 and later to 0x8000059c, which no

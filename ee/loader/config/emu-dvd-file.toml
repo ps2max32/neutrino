@@ -15,9 +15,9 @@ env = ["EE"]
 [[fake]]
 file = "CDVDFSV.IRX"
 name = "cdvd_ee_driver"
-#unload = true // FIXME this is broken, can be tested with Jak X
+unload = true # neutrino's own cdvdfsv: the game can unload it (Jak X does)
 version = 0x0202
-startrv = 2 # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
+startrv = 1 # 0=RESIDENT_END, 1=NO_RESIDENT_END, 2=REMOVABLE_END
 [[fake]]
 file = "CDVDSTM.IRX"
 name = "cdvd_st_driver"

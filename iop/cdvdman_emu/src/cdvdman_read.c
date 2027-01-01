@@ -4,6 +4,7 @@
 
 #include "internal.h"
 #include "device.h"
+#include "ioplib.h"
 #include "cdvdman_read.h"
 #include "stream.h"
 
@@ -18,21 +19,45 @@ static volatile unsigned char shutdown_locked;
 // sceCdBreak during a read or seek: it stops, the callback says SCECdFuncBreak
 static volatile unsigned char break_req;
 
-// Drain-and-gate approach adapted from Neutrino PR #213 (dirtrider735).
-// Block new reads before waiting for the in-flight backend request. This
-// also keeps the HDD idle while the power-off callback parks it.
-void cdvdman_shutdown_io(void)
+//-------------------------------------------------------------------------
+void cdvdman_power_off_intr(void)
 {
-    int old_state;
-
-    CpuSuspendIntr(&old_state);
     shutdown_locked = 1;
-    CpuResumeIntr(old_state);
-
-    while (sync_flag_locked)
-        WaitEventFlag(cdvdman_stat.intr_ef, CDVDEF_MAN_UNLOCKED, WEF_AND, NULL);
+    iSignalSema(cdrom_rthread_sema);
 }
 
+//-------------------------------------------------------------------------
+// Drain-and-gate approach adapted from Neutrino PR #213 (dirtrider735).
+// In the read thread: no read is active, and shutdown_locked keeps new ones
+// away. So the HDD stays idle while it is parked.
+static void power_off(void)
+{
+    iop_library_t *atad = ioplib_getByName("atad\0\0\0\0");
+    iop_library_t *dev9 = ioplib_getByName("dev9\0\0\0\0");
+    u32 stat;
+
+    // ATAD export 17 flushes the drive's write cache. The subsequent DEV9
+    // shutdown callback issues ATA STANDBY IMMEDIATE before removing power.
+    if (atad != NULL && atad->version >= 0x103 && atad->exports[17] != NULL) {
+        int (*flush_cache)(int) = atad->exports[17];
+        flush_cache(0);
+        flush_cache(1);
+    }
+
+    if (dev9 != NULL) {
+        if (dev9->version >= 0x10a && dev9->exports[16] != NULL) {
+            void (*physical_poweroff)(void) = dev9->exports[16];
+            physical_poweroff();
+        } else if (dev9->exports[6] != NULL) {
+            // Compatibility with an older DEV9 module without export 16.
+            void (*shutdown)(void) = dev9->exports[6];
+            shutdown();
+        }
+    }
+
+    sceCdPowerOff(&stat);
+    SleepThread();
+}
 
 //-------------------------------------------------------------------------
 static unsigned int cdvdman_read_sectors_end_cb(void *arg)
@@ -627,6 +652,8 @@ static void cdvdman_read_thread(void *args)
 
     while (1) {
         WaitSema(cdrom_rthread_sema);
+        if (shutdown_locked)
+            power_off();
         memcpy(&req, &cdvdman_stat.req, sizeof(req));
 
         M_DEBUG("  %s() [%d, %d, %d, %08x, %d]\n", __FUNCTION__, (int)req.lba, (int)req.sectors, (int)req.sector_size, (int)req.buf, (int)req.source);

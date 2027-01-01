@@ -22,7 +22,6 @@ static void cdvdfsv_startrpcthreads(void);
 static void cdvdfsv_rpc0_th(void *args);
 static void cdvdfsv_rpc1_th(void *args);
 static void cdvdfsv_rpc2_th(void *args);
-static void shutdown_storage(void);
 static void *cbrpc_cdinit(int fno, void *buf, int size);
 static void *cbrpc_cddiskready(int fno, void *buf, int size);
 static void *cbrpc_S596(int fno, void *buf, int size);
@@ -42,7 +41,7 @@ static u8 cddiskready_rpcbuf[16];
 static u8 cddiskready2_rpcbuf[16];
 static u8 S596_rpcbuf[16];
 
-static int rpc0_thread_id, rpc1_thread_id, rpc2_thread_id, rpc_sd_thread_id;
+static int init_thread_id, rpc0_thread_id, rpc1_thread_id, rpc2_thread_id;
 
 // The module version of the CDVDFSV neutrino replaces: each IOPRP has the same
 // version of CDVDMAN and CDVDFSV. The RPC servers differ per version, see
@@ -85,10 +84,22 @@ int module_start(int argc, char *argv[])
 {
     iop_library_t *lib_modload;
     iop_thread_t thread_param;
+    int dummy = 0;
 
     M_DEBUG("%s\n", __FUNCTION__);
 
-    RegisterLibraryEntries(&_exp_cdvdfsv);
+    if (RegisterLibraryEntries(&_exp_cdvdfsv) != 0)
+        return MODULE_NO_RESIDENT_END;
+
+    // The buffer for the EE's reads. It comes right behind the module, and makes
+    // it about as large as SCE's: a game that unloads it gets as much memory back.
+    cdvdfsv_size = sceCdSC(CDSC_GET_FSV_BUFSIZE, &dummy);
+    cdvdfsv_buf  = AllocSysMemory(ALLOC_FIRST, cdvdfsv_size, NULL);
+    if (cdvdfsv_buf == NULL) {
+        ReleaseLibraryEntries(&_exp_cdvdfsv);
+        return MODULE_NO_RESIDENT_END;
+    }
+    cdvdfsv_sectors = cdvdfsv_size / 2048;
 
     thread_param.attr = TH_C;
     thread_param.option = 0;
@@ -96,20 +107,24 @@ int module_start(int argc, char *argv[])
     thread_param.stacksize = 0x1000;
     thread_param.priority = 0x50;
 
-    StartThread(CreateThread(&thread_param), NULL);
+    init_thread_id = CreateThread(&thread_param);
+    StartThread(init_thread_id, NULL);
 
+    // As SCE's: it can be unloaded from IOPRP 2.34 on (MODLOAD 1.4)
     lib_modload = ioplib_getByName("modload\0");
-    if (lib_modload != NULL) {
-        M_DEBUG("modload 0x%x detected\n", lib_modload->version);
-        // Newer modload versions allow modules to be unloaded
-        // Let modload know we support unloading
-        if (lib_modload->version > 0x102)
-            return MODULE_REMOVABLE_END;
-    } else {
-        M_DEBUG("modload not detected!\n");
-    }
+    if (lib_modload != NULL && lib_modload->version >= 0x104)
+        return MODULE_REMOVABLE_END;
 
     return MODULE_RESIDENT_END;
+}
+
+//-------------------------------------------------------------------------
+static void stop_thread(int id)
+{
+    if (id > 0) {
+        TerminateThread(id);
+        DeleteThread(id);
+    }
 }
 
 //-------------------------------------------------------------------------
@@ -117,14 +132,31 @@ int module_stop(int argc, char *argv[])
 {
     M_DEBUG("%s\n", __FUNCTION__);
 
-    DeleteThread(rpc_sd_thread_id);
-    if (rpc0_thread_id > 0)
-        DeleteThread(rpc0_thread_id);
-    DeleteThread(rpc2_thread_id);
-    DeleteThread(rpc1_thread_id);
-    ReleaseLibraryEntries(&_exp_cdvdfsv);
+    // Not while the EE waits for a command, as SCE's
+    if (scmd_busy || ncmd_busy)
+        return MODULE_REMOVABLE_END;
 
-    return 0;
+    sceSifRemoveRpc(&cdinit_rpcSD, &rpc1_DQ);
+    sceSifRemoveRpc(&cddiskready_rpcSD, &rpc1_DQ);
+    cdvdfsv_remove_scmd_rpc(&rpc1_DQ);
+    sceSifRemoveRpc(&S596_rpcSD, &rpc0_DQ);
+    sceSifRemoveRpc(&cddiskready2_rpcSD, &rpc0_DQ);
+    cdvdfsv_remove_ncmd_rpc(&rpc2_DQ);
+    cdvdfsv_remove_searchfile_rpc(&rpc2_DQ);
+    sceSifRemoveRpcQueue(&rpc1_DQ);
+    sceSifRemoveRpcQueue(&rpc2_DQ);
+    sceSifRemoveRpcQueue(&rpc0_DQ);
+
+    stop_thread(init_thread_id);
+    stop_thread(rpc1_thread_id);
+    stop_thread(rpc2_thread_id);
+    stop_thread(rpc0_thread_id);
+
+    if (ReleaseLibraryEntries(&_exp_cdvdfsv) != 0)
+        return MODULE_REMOVABLE_END;
+    FreeSysMemory(cdvdfsv_buf);
+
+    return MODULE_NO_RESIDENT_END;
 }
 
 //-------------------------------------------------------------------------
@@ -141,61 +173,17 @@ int _start(int argc, char *argv[])
 //-------------------------------------------------------------------------
 static void init_thread(void *args)
 {
-    int cdvdman_intr_ef, dummy = 0;
-    u32 stat;
+    int dummy = 0;
 
     M_DEBUG("%s\n", __FUNCTION__);
 
     sceSifInitRpc(0);
 
     fsv_ver = sceCdSC(CDSC_GET_VERSION, &dummy);
-    cdvdfsv_buf = sceGetFsvRbuf2(&cdvdfsv_size);
-    cdvdfsv_sectors = cdvdfsv_size / 2048;
     cdvdfsv_startrpcthreads();
 
-    // The IOP interrupt remains available even if a game replaces EE hooks.
-    // Give this sleeping thread enough priority to handle the button promptly.
-    ChangeThreadPriority(GetThreadId(), 1);
-    cdvdman_intr_ef = sceCdSC(CDSC_GET_INTRFLAG, &dummy);
-    ClearEventFlag(cdvdman_intr_ef, ~CDVDEF_POWER_OFF);
-    WaitEventFlag(cdvdman_intr_ef, CDVDEF_POWER_OFF, WEF_AND, NULL);
-
-    // Acknowledge the interrupt; the actual power-off command comes later.
-    CDVDreg_PWOFF = CDL_DATA_END;
-
-    // Stop new disc reads and drain the active request before touching the
-    // backing HDD. The DEV9 callback then parks the drive before power is cut.
-    sceCdSC(CDSC_NEUTRINO_SHUTDOWN, &dummy);
-    shutdown_storage();
-    sceCdPowerOff(&stat);
-
+    init_thread_id = 0; // done: nothing to stop at an unload
     ExitDeleteThread();
-}
-
-//-------------------------------------------------------------------------
-static void shutdown_storage(void)
-{
-    iop_library_t *atad = ioplib_getByName("atad\0\0\0\0");
-    iop_library_t *dev9 = ioplib_getByName("dev9\0\0\0\0");
-
-    // ATAD export 17 flushes the drive's write cache. The subsequent DEV9
-    // shutdown callback issues ATA STANDBY IMMEDIATE before removing power.
-    if (atad != NULL && atad->version >= 0x103 && atad->exports[17] != NULL) {
-        int (*flush_cache)(int) = atad->exports[17];
-        flush_cache(0);
-        flush_cache(1);
-    }
-
-    if (dev9 != NULL) {
-        if (dev9->version >= 0x10a && dev9->exports[16] != NULL) {
-            void (*physical_poweroff)(void) = dev9->exports[16];
-            physical_poweroff();
-        } else if (dev9->exports[6] != NULL) {
-            // Compatibility with an older DEV9 module without export 16.
-            void (*shutdown)(void) = dev9->exports[6];
-            shutdown();
-        }
-    }
 }
 
 //-------------------------------------------------------------------------

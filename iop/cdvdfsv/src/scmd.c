@@ -28,6 +28,7 @@ typedef struct
 
 static SifRpcServerData_t cdvdScmds_rpcSD;
 static u8 cdvdScmds_rpcbuf[1024];
+volatile int scmd_busy;
 
 static void *cbrpc_cdvdScmds(int fno, void *buf, int size);
 static inline void rpcSCmd_cdreadclock(void *buf);
@@ -141,6 +142,8 @@ static void *cbrpc_cdvdScmds(int fno, void *buf, int size)
 
     M_DEBUG("%s(%d, 0x%X, %d)\n", __FUNCTION__, fno, buf, size);
 
+    scmd_busy = 1;
+
     switch (fno) {
         case CD_SCMD_READCLOCK:
             rpcSCmd_cdreadclock(buf);
@@ -193,10 +196,16 @@ static void *cbrpc_cdvdScmds(int fno, void *buf, int size)
             break;
     }
 
+    scmd_busy = 0;
     return buf;
 }
 
 void cdvdfsv_register_scmd_rpc(SifRpcDataQueue_t *rpc_DQ)
 {
     sceSifRegisterRpc(&cdvdScmds_rpcSD, 0x80000593, &cbrpc_cdvdScmds, cdvdScmds_rpcbuf, NULL, NULL, rpc_DQ);
+}
+
+void cdvdfsv_remove_scmd_rpc(SifRpcDataQueue_t *rpc_DQ)
+{
+    sceSifRemoveRpc(&cdvdScmds_rpcSD, rpc_DQ);
 }
