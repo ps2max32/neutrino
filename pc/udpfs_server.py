@@ -103,8 +103,9 @@ MAX_SECTOR_READ = 128
 MAX_HANDLES = 32
 
 # Flow control
-SEND_WINDOW = 8           # Max unacked packets in flight
-WINDOW_ACK_TIMEOUT = 0.1  # Seconds to wait for window ACK
+SEND_WINDOW = 10          # Max unacked packets in flight (must fit the 16KB RX FIFO of the PS2)
+WINDOW_ACK_TIMEOUT = 0.03 # Seconds to wait for the first ACK, doubled on every retry
+WINDOW_ACK_TIMEOUT_MAX = 0.2
 MAX_WINDOW_RETRIES = 4    # Max retries waiting for window ACK (matches IOP)
 
 # Fixed handle for block device
@@ -1480,10 +1481,18 @@ class UdpfsServer:
 
         return best_chunk
 
-    def _wait_for_window_ack(self, addr: Tuple[str, int]):
+    @staticmethod
+    def _ack_timeout(retry: int) -> float:
+        """ACK timeout with backoff: a lost packet is resent quickly, but a peer that
+        is busy for a few hundred ms is not given up on. All MAX_WINDOW_RETRIES
+        together (410ms) must stay below the 500ms after which the PS2 resends its
+        request: requests are dropped while waiting."""
+        return min(WINDOW_ACK_TIMEOUT * (1 << retry), WINDOW_ACK_TIMEOUT_MAX)
+
+    def _wait_for_window_ack(self, addr: Tuple[str, int], timeout: float):
         """Wait for window ACK/NACK during multi-packet send.
         Updates tx_seq_nr_acked. On NACK, retransmits."""
-        self.dsock.settimeout(WINDOW_ACK_TIMEOUT)
+        self.dsock.settimeout(timeout)
         try:
             while True:
                 pkt, recv_addr = self.dsock.recvfrom(2048)
@@ -1510,7 +1519,7 @@ class UdpfsServer:
                     # on every duplicate NACK before the retransmit lands.
                     self.tx_seq_nr_acked = (data_hdr.seq_nr_ack - 1) & 0xFFF
                     self._retransmit_from(addr, data_hdr.seq_nr_ack)
-                    self.dsock.settimeout(WINDOW_ACK_TIMEOUT)  # reset timeout
+                    self.dsock.settimeout(timeout)  # reset timeout
         except socket.timeout:
             # No ACK received - retransmit all unacked
             self.dsock.settimeout(None)
@@ -1566,8 +1575,8 @@ class UdpfsServer:
     def _wait_for_final_ack(self, addr: Tuple[str, int]):
         """Confirm transfer completion: wait for ACK, retransmit on NACK or timeout.
         Senders must always confirm receipt — single packet or stream."""
-        for attempt in range(MAX_WINDOW_RETRIES + 1):
-            if self._wait_for_ack(addr, timeout=WINDOW_ACK_TIMEOUT):
+        for attempt in range(MAX_WINDOW_RETRIES):
+            if self._wait_for_ack(addr, timeout=self._ack_timeout(attempt)):
                 return  # Transfer confirmed
             if not self.tx_buffer:
                 return
@@ -1590,7 +1599,7 @@ class UdpfsServer:
             # Flow control: wait if send window is full
             if self._in_flight() >= SEND_WINDOW:
                 old_acked = self.tx_seq_nr_acked
-                self._wait_for_window_ack(addr)
+                self._wait_for_window_ack(addr, self._ack_timeout(window_retries))
                 if self.tx_seq_nr_acked == old_acked:
                     window_retries += 1
                     if window_retries >= MAX_WINDOW_RETRIES:
@@ -1632,7 +1641,7 @@ class UdpfsServer:
             # Flow control: wait if send window is full
             if self._in_flight() >= SEND_WINDOW:
                 old_acked = self.tx_seq_nr_acked
-                self._wait_for_window_ack(addr)
+                self._wait_for_window_ack(addr, self._ack_timeout(window_retries))
                 if self.tx_seq_nr_acked == old_acked:
                     window_retries += 1
                     if window_retries >= MAX_WINDOW_RETRIES:

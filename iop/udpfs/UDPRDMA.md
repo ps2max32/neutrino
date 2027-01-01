@@ -267,7 +267,7 @@ rx_received += data_byte_count
 For large multi-packet transfers, the receiver sends mid-transfer ACKs to prevent the sender from overrunning the receive buffer:
 
 - **Receiver**: Sends ACK every `RX_ACK_WINDOW` (6) packets, using the normal ACK encoding (flags.ACK=1, seq_nr_ack = last received seq_nr). These are non-FIN ACKs — the sender must not treat them as transfer completion.
-- **Sender**: Tracks unacknowledged packets and pauses when `SEND_WINDOW` (8) packets are outstanding. Resumes on receiving the mid-transfer ACK.
+- **Sender**: Tracks unacknowledged packets and pauses when `SEND_WINDOW` (10) packets are outstanding, which fit the 16KB receive FIFO of the PS2. Resumes on receiving the mid-transfer ACK. Without one the PC server retransmits after 30ms, 60ms, 120ms and 200ms, then aborts the transfer.
 
 ```
 Sender                          Receiver
@@ -319,14 +319,14 @@ Sender                          Receiver
    |-- DATA [chunk 0] ------------->|  seq=N
    |-- DATA [chunk 1, FIN LOST] -X  |  seq=N+1
    |                                |
-   |   (100ms final-ACK timeout)    |
+   |   (30ms final-ACK timeout)     |
    |                                |
    |-- DATA [chunk 1, FIN] -------->|  seq=N+1 (retransmit)
    |                                |
    |<--------- DATA [ACK] ----------|  seq_nr_ack=N+1
 ```
 
-After sending the FIN packet, the sender waits for a final ACK. If no ACK is received within RETX_TIMEOUT, it retransmits from the earliest unacknowledged packet. This ensures the receiver always confirms receipt of the complete transfer.
+After sending the FIN packet, the sender waits for a final ACK. If no ACK is received within RETX_TIMEOUT (the PC server: 30ms, 60ms, 120ms and 200ms), it retransmits from the earliest unacknowledged packet. This ensures the receiver always confirms receipt of the complete transfer.
 
 ## Timing Constants
 

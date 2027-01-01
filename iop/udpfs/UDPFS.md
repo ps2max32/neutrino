@@ -583,8 +583,8 @@ The server picks the candidate with the fewest packets, breaking ties by largest
 Large multi-packet transfers (read responses, block reads) use UDPRDMA flow control to prevent the sender from overrunning the receiver. See [UDPRDMA.md](UDPRDMA.md) Flow Control for details.
 
 - **Receiver**: PS2 sends a mid-transfer ACK every 6 packets (`UDPRDMA_RX_ACK_WINDOW = 6`)
-- **Sender**: Server waits for ACK before sending more than 8 packets ahead (`SEND_WINDOW = 8`)
-- **Window retry limit**: Server retries waiting for window ACK up to 4 times (`MAX_WINDOW_RETRIES = 4`, 100ms per retry). If no ACK is received after 400ms, the transfer is aborted. This prevents the server from blocking indefinitely on flow control, which could cause subsequent requests to time out.
+- **Sender**: Server waits for ACK before sending more than 10 packets ahead (`SEND_WINDOW = 10`)
+- **Window retry limit**: Server retries waiting for window ACK up to 4 times (`MAX_WINDOW_RETRIES = 4`), for 30ms, 60ms, 120ms and 200ms. If no ACK is received after 410ms, the transfer is aborted. This prevents the server from blocking indefinitely on flow control, which could cause subsequent requests to time out.
 
 This keeps the server from flooding the PS2 with packets it cannot process fast enough, while still allowing multiple packets in flight for throughput.
 
