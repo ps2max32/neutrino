@@ -103,8 +103,9 @@ MAX_SECTOR_READ = 128
 MAX_HANDLES = 32
 
 # Flow control
-SEND_WINDOW = 8           # Max unacked packets in flight
-WINDOW_ACK_TIMEOUT = 0.1  # Seconds to wait for window ACK
+SEND_WINDOW = 10          # Max unacked packets in flight (must fit the 16KB RX FIFO of the PS2)
+WINDOW_ACK_TIMEOUT = 0.03 # Seconds to wait for the first ACK, doubled on every retry
+WINDOW_ACK_TIMEOUT_MAX = 0.2
 MAX_WINDOW_RETRIES = 4    # Max retries waiting for window ACK (matches IOP)
 
 # Fixed handle for block device
@@ -305,7 +306,8 @@ class UdpfsServer:
                  sector_size: int = 512,
                  read_only: bool = False, verbose: bool = False,
                  enable_compression: bool = False,
-                 compression_cache_size: int = 32):
+                 compression_cache_size: int = 32,
+                 single_port: bool = False):
         self.root_dir = os.path.realpath(root_dir) if root_dir else None
         self.port = port
         self.bind_ip = bind_ip
@@ -327,13 +329,17 @@ class UdpfsServer:
         self.sock.setblocking(False)
 
         # Data socket
-        self.dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.dsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.dsock.bind((bind_ip, 0))
-        self.dsock.setblocking(False)
+        if single_port:
+            self.dsock = self.sock
+        else:
+            self.dsock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.dsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self.dsock.bind((bind_ip, 0))
+            self.dsock.setblocking(False)
         
         # Protocol state
-        self.peer_addr: Optional[Tuple[str, int]] = None
+        self.peer_addr: Optional[Tuple[str, int]] = None  # Last DISCOVERY sender
+        self.data_peer: Optional[Tuple[str, int]] = None  # Connected client: last accepted DATA sender
         self.tx_seq_nr = 0
         self.tx_seq_nr_acked = 0  # Last ACKed seq (for send window)
         self.rx_seq_nr_expected = 0
@@ -422,9 +428,19 @@ class UdpfsServer:
         print()
         while True:
             try:
-                r, _, _ = select.select([self.sock, self.dsock], [], [])
+                socks = [self.sock] if self.dsock is self.sock else [self.sock, self.dsock]
+                r, _, _ = select.select(socks, [], [])
                 for ready in r:
-                    if ready is self.sock:
+                    if ready is self.sock and self.dsock is self.sock:
+                        try:
+                            data, addr = self.sock.recvfrom(2048)
+                            if len(data) >= 2 and (data[0] & 0x0F) == PacketType.DISCOVERY:
+                                self._handle_discovery(data, addr)
+                            else:
+                                self._handle_data(data, addr)
+                        except BlockingIOError:
+                            pass
+                    elif ready is self.sock:
                         try:
                             data, addr = self.sock.recvfrom(2048)
                             self._handle_discovery(data, addr)
@@ -649,6 +665,14 @@ class UdpfsServer:
 
     # --- UDPRDMA packet handling ---
 
+    def _reset_sequence(self):
+        """Start a new connection: both sides start at sequence number 0"""
+        self.tx_seq_nr = 0
+        self.tx_seq_nr_acked = 0
+        self.tx_start_seq = 0
+        self.tx_buffer = []
+        self.rx_seq_nr_expected = 0
+
     def _handle_discovery(self, data: bytes, addr: Tuple[str, int]):
         """Handle DISCOVERY packet"""
         if len(data) < 6:
@@ -666,6 +690,10 @@ class UdpfsServer:
         self.stats['discovery'] += 1
 
         self.peer_addr = addr
+        # DISCOVERY is a broadcast: one from another client must not disturb the
+        # connected client. That client takes over with its first DATA packet.
+        if self.data_peer is None or addr == self.data_peer:
+            self._reset_sequence()
         self._print_event(f"[{addr[0]}:{addr[1]}] DISCOVERY -> INFORM")
         self._send_inform(addr)
 
@@ -683,6 +711,11 @@ class UdpfsServer:
         hdr_size = data_hdr.hdr_word_count * 4
         payload_size = hdr_size + data_hdr.data_byte_count
         actual_payload = payload[:payload_size] if payload_size > 0 else b''
+
+        # First packet of another client: a new connection, not a duplicate of
+        # the previous client's packet 0
+        if payload_size > 0 and hdr.seq_nr == 0 and addr != self.data_peer:
+            self._reset_sequence()
 
         # Process piggybacked ACK from any packet with ACK flag
         if data_hdr.flags & DataFlags.ACK:
@@ -721,17 +754,14 @@ class UdpfsServer:
                 # Assume the peer is reestablishing the connection, reset the connection state
                 if self.verbose:
                     self._print_event(f"  Received seq={hdr.seq_nr}, assuming the peer was reset")
-                self.tx_seq_nr = 0
-                self.tx_buffer = ()
-                self.tx_start_seq = 0
-                self.tx_seq_nr_acked = 0
-                self.rx_seq_nr_expected = 0
+                self._reset_sequence()
             else:
                 if self.verbose:
                     self._print_event(f"  WARNING: Expected seq={self.rx_seq_nr_expected}, got {hdr.seq_nr}")
                 self._send_ack(addr, is_ack=False)
                 return
 
+        self.data_peer = addr
         self.rx_seq_nr_expected = (self.rx_seq_nr_expected + 1) & 0xFFF
 
         # Immediate ACK - lets PS2's udprdma_send() return quickly,
@@ -1003,8 +1033,6 @@ class UdpfsServer:
                 self._complete_bwrite(addr)
             else:
                 self._complete_write(addr)
-        else:
-            self._send_ack(addr, is_ack=True)
 
     def _complete_write(self, addr: Tuple[str, int]):
         """Complete a file write operation"""
@@ -1453,10 +1481,18 @@ class UdpfsServer:
 
         return best_chunk
 
-    def _wait_for_window_ack(self, addr: Tuple[str, int]):
+    @staticmethod
+    def _ack_timeout(retry: int) -> float:
+        """ACK timeout with backoff: a lost packet is resent quickly, but a peer that
+        is busy for a few hundred ms is not given up on. All MAX_WINDOW_RETRIES
+        together (410ms) must stay below the 500ms after which the PS2 resends its
+        request: requests are dropped while waiting."""
+        return min(WINDOW_ACK_TIMEOUT * (1 << retry), WINDOW_ACK_TIMEOUT_MAX)
+
+    def _wait_for_window_ack(self, addr: Tuple[str, int], timeout: float):
         """Wait for window ACK/NACK during multi-packet send.
         Updates tx_seq_nr_acked. On NACK, retransmits."""
-        self.dsock.settimeout(WINDOW_ACK_TIMEOUT)
+        self.dsock.settimeout(timeout)
         try:
             while True:
                 pkt, recv_addr = self.dsock.recvfrom(2048)
@@ -1483,7 +1519,7 @@ class UdpfsServer:
                     # on every duplicate NACK before the retransmit lands.
                     self.tx_seq_nr_acked = (data_hdr.seq_nr_ack - 1) & 0xFFF
                     self._retransmit_from(addr, data_hdr.seq_nr_ack)
-                    self.dsock.settimeout(WINDOW_ACK_TIMEOUT)  # reset timeout
+                    self.dsock.settimeout(timeout)  # reset timeout
         except socket.timeout:
             # No ACK received - retransmit all unacked
             self.dsock.settimeout(None)
@@ -1539,8 +1575,8 @@ class UdpfsServer:
     def _wait_for_final_ack(self, addr: Tuple[str, int]):
         """Confirm transfer completion: wait for ACK, retransmit on NACK or timeout.
         Senders must always confirm receipt — single packet or stream."""
-        for attempt in range(MAX_WINDOW_RETRIES + 1):
-            if self._wait_for_ack(addr, timeout=WINDOW_ACK_TIMEOUT):
+        for attempt in range(MAX_WINDOW_RETRIES):
+            if self._wait_for_ack(addr, timeout=self._ack_timeout(attempt)):
                 return  # Transfer confirmed
             if not self.tx_buffer:
                 return
@@ -1563,7 +1599,7 @@ class UdpfsServer:
             # Flow control: wait if send window is full
             if self._in_flight() >= SEND_WINDOW:
                 old_acked = self.tx_seq_nr_acked
-                self._wait_for_window_ack(addr)
+                self._wait_for_window_ack(addr, self._ack_timeout(window_retries))
                 if self.tx_seq_nr_acked == old_acked:
                     window_retries += 1
                     if window_retries >= MAX_WINDOW_RETRIES:
@@ -1605,7 +1641,7 @@ class UdpfsServer:
             # Flow control: wait if send window is full
             if self._in_flight() >= SEND_WINDOW:
                 old_acked = self.tx_seq_nr_acked
-                self._wait_for_window_ack(addr)
+                self._wait_for_window_ack(addr, self._ack_timeout(window_retries))
                 if self.tx_seq_nr_acked == old_acked:
                     window_retries += 1
                     if window_retries >= MAX_WINDOW_RETRIES:
@@ -1786,6 +1822,11 @@ def main():
         help='IP address to bind/listen on (default: all interfaces)'
     )
     parser.add_argument(
+        '--single-port',
+        action='store_true',
+        help='Use discovery port for data/INFORM too (needed behind PCSX2 Sockets NAT)'
+    )
+    parser.add_argument(
         '--sector-size', '-s',
         type=int,
         default=512,
@@ -1844,7 +1885,8 @@ def main():
         read_only=args.read_only,
         verbose=args.verbose,
         enable_compression=args.enable_compression,
-        compression_cache_size=args.compression_cache_size
+        compression_cache_size=args.compression_cache_size,
+        single_port=args.single_port
     )
     server.run()
 

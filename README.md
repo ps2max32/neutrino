@@ -300,6 +300,9 @@ python pc/udpfs_server.py -d /games --enable-compression
 
 # Read-only mode
 python pc/udpfs_server.py -b /dev/sdX --read-only
+
+# One UDP port for everything, for clients behind NAT (PCSX2 with the "Sockets" network backend)
+python pc/udpfs_server.py -d /path/to/ps2games --single-port
 ```
 
 ### Compression support
