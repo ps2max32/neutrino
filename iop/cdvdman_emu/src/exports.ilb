@@ -49,7 +49,7 @@ E 043 _dummy
 E 044 sceCdGetReadPos
 E 045 _dummy
 E 046 _dummy
-E 047 sceGetFsvRbuf2
+E 047 _dummy
 E 048 _dummy
 E 049 _dummy
 E 050 sceCdSC

@@ -36,6 +36,7 @@ typedef struct
 
 static SifRpcServerData_t cdvdNcmds_rpcSD;
 static u8 cdvdNcmds_rpcbuf[1024];
+volatile int ncmd_busy;
 
 static void *cbrpc_cdvdNcmds(int fno, void *buf, int size);
 static inline int cdvd_readee(RpcCdvd_t *r);
@@ -311,6 +312,7 @@ static void *cbrpc_cdvdNcmds(int fno, void *buf, int size)
 
     M_DEBUG("%s(%d, 0x%X, %d)\n", __FUNCTION__, fno, buf, size);
 
+    ncmd_busy = 1;
     sceCdSC(CDSC_IO_SEMA, &fno);
 
     switch (fno) {
@@ -366,6 +368,7 @@ static void *cbrpc_cdvdNcmds(int fno, void *buf, int size)
 
     sc_param = 0;
     sceCdSC(CDSC_IO_SEMA, &sc_param);
+    ncmd_busy = 0;
 
     *(int *)buf = result;
     return buf;
@@ -374,4 +377,9 @@ static void *cbrpc_cdvdNcmds(int fno, void *buf, int size)
 void cdvdfsv_register_ncmd_rpc(SifRpcDataQueue_t *rpc_DQ)
 {
     sceSifRegisterRpc(&cdvdNcmds_rpcSD, 0x80000595, &cbrpc_cdvdNcmds, cdvdNcmds_rpcbuf, NULL, NULL, rpc_DQ);
+}
+
+void cdvdfsv_remove_ncmd_rpc(SifRpcDataQueue_t *rpc_DQ)
+{
+    sceSifRemoveRpc(&cdvdNcmds_rpcSD, rpc_DQ);
 }

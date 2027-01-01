@@ -7,8 +7,8 @@
 #include "internal.h"
 #include "cdvdman_read.h"
 
-#define CDVDMAN_FS_BUF_ALIGNMENT 64
-static u8 *cdvdman_fs_buf;
+#define CDVDFSV_BUF_ALIGNMENT 64
+static u8 cdvdman_fs_buf[2048] __attribute__((aligned(16)));
 // The sector in cdvdman_fs_buf, as SCE CDVDMAN's iocache: small reads in the
 // same sector come from memory, not from the disc (~0: none)
 static u32 cdvdman_fs_buf_lsn = ~0u;
@@ -600,15 +600,6 @@ static int cdrom_ioctl2(iop_file_t *f, int cmd, void *args, unsigned int arglen,
 }
 
 //-------------------------------------------------------------------------
-void *sceGetFsvRbuf2(int *size)
-{
-    M_DEBUG("%s\n", __FUNCTION__);
-
-    *size = cdvdman_settings.fs_sectors * 2048 + CDVDMAN_FS_BUF_ALIGNMENT;
-    return cdvdman_fs_buf;
-}
-
-//-------------------------------------------------------------------------
 int sceCdSC(int code, int *param)
 {
     int result;
@@ -616,19 +607,16 @@ int sceCdSC(int code, int *param)
     M_DEBUG("%s(0x%X, 0x%X)\n", __FUNCTION__, code, *param);
 
     switch (code) {
-        case CDSC_NEUTRINO_SHUTDOWN:
-            cdvdman_shutdown_io();
-            result = 1;
+        case CDSC_GET_FSV_BUFSIZE:
+            result = cdvdman_settings.fs_sectors * 2048 + CDVDFSV_BUF_ALIGNMENT;
             break;
         case CDSC_GET_INTRFLAG:
             result = cdvdman_stat.intr_ef;
             break;
         case CDSC_IO_SEMA:
-            if (*param) {
+            if (*param)
                 WaitSema(cdrom_sema);
-                // CDVDFSV reads into cdvdman_fs_buf (sceGetFsvRbuf2)
-                cdvdman_fs_buf_lsn = ~0u;
-            } else
+            else
                 SignalSema(cdrom_sema);
 
             result = *param; // EE N-command code.
@@ -671,8 +659,6 @@ void cdvdman_initdev(void)
         cdvdman_settings.fs_sectors = 2;
     if (cdvdman_settings.fs_sectors > 128)
         cdvdman_settings.fs_sectors = 128;
-    // Allocate sector buffer
-    cdvdman_fs_buf = AllocSysMemory(0, cdvdman_settings.fs_sectors * 2048 + CDVDMAN_FS_BUF_ALIGNMENT, NULL);
 
     memset(&cdvdman_fdhandles[0], 0, MAX_FDHANDLES * sizeof(FHANDLE));
 

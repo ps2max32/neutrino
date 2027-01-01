@@ -8,7 +8,9 @@
 extern volatile unsigned char sync_flag_locked;
 int cdvdman_break_running(void);
 
-void cdvdman_shutdown_io(void);
+// The power button, from the CDVD interrupt: no new reads, and the read thread
+// turns the PS2 off after the current one
+void cdvdman_power_off_intr(void);
 
 
 void cdvdman_read_init();

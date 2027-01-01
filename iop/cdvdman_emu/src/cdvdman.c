@@ -370,7 +370,9 @@ static int intrh_cdrom(void *common)
         CDVDreg_PWOFF = CDL_DATA_RDY;
 
     if (CDVDreg_PWOFF & CDL_DATA_END) {
-        iSetEventFlag(cdvdman_stat.intr_ef, CDVDEF_STM_DONE|CDVDEF_FSV_S596|CDVDEF_POWER_OFF); // Notify FILEIO and CDVDFSV of the power-off event.
+        CDVDreg_PWOFF = CDL_DATA_END; // Acknowledge it; the power-off command comes later
+        iSetEventFlag(cdvdman_stat.intr_ef, CDVDEF_STM_DONE|CDVDEF_FSV_S596); // Notify FILEIO and CDVDFSV of the power-off event.
+        cdvdman_power_off_intr();
     } else
         CDVDreg_PWOFF = CDL_DATA_COMPLETE; // Acknowledge interrupt
 

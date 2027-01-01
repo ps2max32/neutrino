@@ -62,20 +62,18 @@ enum CDIOC_CODE {
     CDIOC_GETINTREVENTFLG = CDIOC_FNUM(0x91),
 };
 
-void *sceGetFsvRbuf2(int *size);
 // The EE stream: cdvdfsv's stream RPC request (20 bytes), its reply
 int cdvdman_stm_ee(const u32 *req);
 
 // Bits of the cdvdman interrupt event flag (returned by CDSC_GET_INTRFLAG)
 #define CDVDEF_MAN_UNLOCKED  0x0001 // cdvdman read lock released
-#define CDVDEF_POWER_OFF     0x0002 // hardware power-off interrupt received
 #define CDVDEF_FSV_S596      0x0004 // CDVDFSV S596 RPC sync
 #define CDVDEF_STM_DONE      0x0008 // streaming read done
 #define CDVDEF_READ_END      0x1000 // accurate reads timing event
 #define CDVDEF_CB_DONE       0x2000 // callback completed
 
 // Codes for use with sceCdSC()
-#define CDSC_NEUTRINO_SHUTDOWN 0x00000001 // Stop new reads and drain the current read.
+#define CDSC_GET_FSV_BUFSIZE  0x80000001 // neutrino only: size of the buffer cdvdfsv allocates, in bytes.
 #define CDSC_GET_DEBUG_STATUS 0xFFFFFFF0 // Get debug status flag.
 #define CDSC_GET_INTRFLAG     0xFFFFFFF5 // Get interrupt flag.
 #define CDSC_IO_SEMA          0xFFFFFFF6 // Wait (param != 0) or signal (param == 0) high-level I/O semaphore.
